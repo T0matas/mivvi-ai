@@ -7,6 +7,7 @@
 // Used by the Vite dev/preview server (vite.config.ts) and by server/index.js.
 
 import { getCurriculum } from './curriculum/index.mjs';
+import { verifyFirebaseToken, clientIp } from './firebaseAuth.mjs';
 
 export const CODEVANTUM_MODELS = {
   fast: 'openai/gpt-oss-20b', // Kodu's tutor chat and answer feedback
@@ -380,6 +381,20 @@ function createRateLimiter({ perMinute = 20, perDay = 400 } = {}) {
   };
 }
 
+/**
+ * Who is asking: a signed-in student (Firebase ID token in "Authorization:
+ * Bearer …", checked here) or a guest. A token that's present but not valid is
+ * refused, so a script can't pretend to be a student.
+ */
+async function identify(req, fetchImpl) {
+  const ip = clientIp(req);
+  const header = req.headers?.authorization || req.headers?.Authorization || '';
+  const token = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) return { ip, uid: null, invalid: false };
+  const uid = await verifyFirebaseToken(token, { fetchImpl });
+  return { ip, uid, invalid: !uid };
+}
+
 function readJson(req) {
   if (req.body && typeof req.body === 'object') return Promise.resolve(req.body);
   return new Promise((resolve, reject) => {
@@ -434,7 +449,10 @@ async function* groqTokens(body) {
  * Replies { reply, model } or, with stream: true, SSE frames {token} … {done}.
  */
 export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_KEY, getBackupKey = () => ({ gemini: process.env.GEMINI_API_KEY, cerebras: process.env.CEREBRAS_API_KEY }), fetchImpl = globalThis.fetch, limits } = {}) {
-  const allow = createRateLimiter(limits);
+  // Limits per signed-in student, and much smaller ones for guests (by IP), so
+  // nobody can use up the AI quota with a script. (Counted per server instance.)
+  const allowStudent = createRateLimiter(limits || { perMinute: 20, perDay: 300 });
+  const allowGuest = createRateLimiter({ perMinute: 6, perDay: 40 });
 
   return async function codevantumAi(req, res, next) {
     if (req.method !== 'POST') {
@@ -464,8 +482,10 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
     const key = getKey();
     if (!key && !Object.values(getBackupKey()).some(Boolean)) return sendJson(res, 503, { error: 'A IA não está configurada: falta GROQ_API_KEY no ficheiro .env.' });
 
-    const ip = req.socket?.remoteAddress || 'unknown';
-    if (!allow(ip)) return sendJson(res, 429, { error: 'Muitos pedidos seguidos. Espera um pouco e tenta outra vez.' });
+    const who = await identify(req, fetchImpl);
+    if (who.invalid) return sendJson(res, 401, { error: 'A tua sessão expirou. Entra outra vez na tua conta.' });
+    const allowed = who.uid ? allowStudent('u:' + who.uid) : allowGuest('ip:' + who.ip);
+    if (!allowed) return sendJson(res, 429, { error: who.uid ? 'Muitos pedidos seguidos. Espera um pouco e tenta outra vez.' : 'Entra na tua conta para continuares a usar o Mivvi hoje.' });
 
     const hasImages = messages.some((m) => m.images && m.images.length);
     const model = hasImages ? CODEVANTUM_MODELS.vision : prompt.model;
@@ -615,7 +635,10 @@ export function createTranscribeHandler({ getKey = () => process.env.GROQ_API_KE
     if (req.method !== 'POST') { if (next) return next(); res.statusCode = 405; return res.end(); }
     const key = getKey();
     if (!key) return sendJson(res, 503, { error: 'Falta GROQ_API_KEY no ficheiro .env.' });
-    if (!allow(req.socket?.remoteAddress || 'unknown')) return sendJson(res, 429, { error: 'Espera um pouco e tenta outra vez.' });
+    // Voice messages are part of the chat, which needs an account.
+    const who = await identify(req, fetchImpl);
+    if (!who.uid) return sendJson(res, 401, { error: 'Entra na tua conta para enviar mensagens de voz.' });
+    if (!allow('u:' + who.uid)) return sendJson(res, 429, { error: 'Espera um pouco e tenta outra vez.' });
 
     let audio;
     try {

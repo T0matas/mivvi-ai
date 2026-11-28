@@ -14,6 +14,8 @@ export interface KoduMessage {
 export const KODU_NAME = 'Mivvi'
 export const KODU_MODEL_LABEL = 'Codevantum AI · gpt-oss'
 
+import { auth } from '../firebase'
+
 const ENDPOINT = '/api/ai/chat'
 
 export class KoduError extends Error {
@@ -31,10 +33,20 @@ interface KoduRequest {
   signal?: AbortSignal
 }
 
+/** The signed-in student's Firebase token, so the server knows it's a real student (guests get smaller limits). */
+export async function authHeader(): Promise<Record<string, string>> {
+  try {
+    const token = await auth.currentUser?.getIdToken()
+    return token ? { Authorization: `Bearer ${token}` } : {}
+  } catch {
+    return {}
+  }
+}
+
 async function post(body: object, signal?: AbortSignal) {
   const response = await fetch(ENDPOINT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
     body: JSON.stringify(body),
     signal,
   })
@@ -99,7 +111,7 @@ export async function streamKodu(
 export async function transcribeAudio(audio: Blob): Promise<string> {
   const response = await fetch('/api/ai/transcribe', {
     method: 'POST',
-    headers: { 'Content-Type': audio.type || 'audio/webm' },
+    headers: { 'Content-Type': audio.type || 'audio/webm', ...(await authHeader()) },
     body: audio,
   })
   const data = await response.json().catch(() => ({}))

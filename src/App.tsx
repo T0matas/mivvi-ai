@@ -10,6 +10,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useParams, Navigate } from 'react-router-dom';
 import Dashboard from './components/Dashboard';
+import { REVIEW_LESSON_ID } from './services/review'
 import LessonContainer from './components/LessonContainer';
 import Welcome from './components/Welcome';
 import Onboarding from './components/Onboarding';
@@ -336,7 +337,8 @@ function App() {
 
   const handleLessonComplete = (xpGained: number, correct: number, total: number, gemsEarned: number = 0, subject?: string) => {
     updateActivity(); // Track activity
-    const isPractice = selectedLesson === 99999;
+    // Practice and review don't count as lessons done.
+    const isPractice = selectedLesson === 99999 || selectedLesson === REVIEW_LESSON_ID;
 
     const today = new Date().toDateString();
 
@@ -536,6 +538,7 @@ function App() {
                   userProgress={userProgress}
                   onStartLesson={handleStartLesson}
                   onStartExam={(subject: string) => navigate(`/exam?s=${encodeURIComponent(subject)}`)}
+                  onStartReview={(subject: string) => { localStorage.setItem('mivvi_selectedSubject', subject); handleStartLesson(REVIEW_LESSON_ID) }}
                   onRefillHearts={handleRefillHearts}
                   onPurchaseOutfit={handlePurchaseOutfit}
                   onEquipOutfit={handleEquipOutfit}

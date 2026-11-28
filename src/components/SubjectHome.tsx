@@ -1,6 +1,7 @@
 import { Box, Typography } from '@mui/material'
-import { useMemo, useState } from 'react'
-import { Add, ArrowForward, LockOutlined, Search, ExpandMore } from '@mui/icons-material'
+import { useEffect, useMemo, useState } from 'react'
+import { Add, ArrowForward, LockOutlined, Search, ExpandMore, ReplayRounded } from '@mui/icons-material'
+import { countDue } from '../services/review'
 import { Subject, UserProfile, UserProgress } from '../types'
 import { getLessonsBySubject } from '../services/lessonService'
 import { useLessonPlan, getCachedPlan } from '../services/lessonPlan'
@@ -24,6 +25,8 @@ interface SubjectHomeProps {
     onAddSubject: () => void
     /** Opens the subject's final exam (after its last lesson). */
     onStartExam?: (subject: Subject) => void
+    /** Opens today's review (questions answered wrong before). */
+    onStartReview?: (subject: Subject) => void
 }
 
 const VISIBLE = 6
@@ -45,12 +48,22 @@ const shimmerText = {
 }
 const rise = (delay = 0) => ({ animation: `homeIn .45s cubic-bezier(.22,1,.36,1) ${delay}s both`, '@keyframes homeIn': { from: { opacity: 0, transform: 'translateY(12px)' } } })
 
-export default function SubjectHome({ userProfile, userProgress, currentSubject, onSelectSubject, onOpenSubject, onAddSubject, onStartExam }: SubjectHomeProps) {
+export default function SubjectHome({ userProfile, userProgress, currentSubject, onSelectSubject, onOpenSubject, onAddSubject, onStartExam, onStartReview }: SubjectHomeProps) {
+    // How many of this subject's wrong answers are due for review today (updates when a review ends).
+    const [reviewTick, setReviewTick] = useState(0)
+    useEffect(() => {
+        const f = () => setReviewTick((n) => n + 1)
+        window.addEventListener('mivvi-review', f)
+        window.addEventListener('focus', f)
+        return () => { window.removeEventListener('mivvi-review', f); window.removeEventListener('focus', f) }
+    }, [])
     const lang = userProfile.language || 'pt-PT'
     const year = userProfile.schoolYear
     const course = userProfile.course
     const subjects = userProfile.selectedSubjects
     const focus = currentSubject && subjects.includes(currentSubject) ? currentSubject : subjects[0]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const reviewDue = useMemo(() => (focus ? countDue(focus) : 0), [focus, reviewTick])
     const [showAll, setShowAll] = useState(false)
     const [query, setQuery] = useState('')
 
@@ -156,6 +169,20 @@ export default function SubjectHome({ userProfile, userProgress, currentSubject,
                     <Box sx={{ mt: 2.5, height: 4, borderRadius: 999, bgcolor: 'rgba(255,255,255,.07)', overflow: 'hidden' }}>
                         <Box sx={{ height: '100%', width: `${heroLessons.length ? (done / heroLessons.length) * 100 : 0}%`, minWidth: done ? 6 : 0, bgcolor: color, borderRadius: 999, transition: 'width .6s ease' }} />
                     </Box>
+                </Box>
+            )}
+
+            {/* Rever: the questions this student got wrong, back when it's time (spaced repetition) */}
+            {focus && reviewDue > 0 && onStartReview && (
+                <Box component="button" onClick={() => { soundManager.playStart(); onStartReview(focus) }}
+                    sx={{ mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: { xs: 1.75, sm: 2 }, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer',
+                        bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, transition: 'background-color .15s', '&:hover': { bgcolor: '#202020', '& .rv-go': { transform: 'translateX(3px)' } }, ...rise(0.1) }}>
+                    <Box sx={{ width: 40, height: 40, borderRadius: '12px', bgcolor: `${color}22`, color, display: 'grid', placeItems: 'center', flexShrink: 0 }}><ReplayRounded sx={{ fontSize: 22 }} /></Box>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Rever · {reviewDue} {reviewDue === 1 ? 'pergunta' : 'perguntas'}</Typography>
+                        <Typography sx={{ fontSize: 13, color: cv.muted }}>As que erraste voltam no dia certo para não as esqueceres.</Typography>
+                    </Box>
+                    <ArrowForward className="rv-go" sx={{ fontSize: 19, color: cv.muted, transition: 'transform .2s' }} />
                 </Box>
             )}
 

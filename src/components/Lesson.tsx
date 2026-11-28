@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Box, Typography, IconButton, CircularProgress, useMediaQuery } from '@mui/material'
-import { Close, Check, VolumeUp, Replay, ArrowForward, AutoStoriesOutlined, LightbulbOutlined } from '@mui/icons-material'
+import { Box, Typography, IconButton, CircularProgress, useMediaQuery, Menu, MenuItem } from '@mui/material'
+import { Close, Check, VolumeUp, Replay, ArrowForward, AutoStoriesOutlined, LightbulbOutlined, FlagOutlined } from '@mui/icons-material'
 
 import { Exercise, AIResponse, UserProfile, LessonTheory } from '../types'
 import { generateTheory, generateLessonExercises, getAIFeedback, checkTypedAnswer, normalizeAnswer, LessonRequest } from '../services/aiService'
@@ -20,6 +20,8 @@ import { subjectName, subjectColor } from '../data/ptCurriculum'
 import StepDots from './StepDots'
 import MivviLoader from './MivviLoader'
 import LessonAIPanel, { PANEL_WIDTH } from './LessonAIPanel'
+import { getSharedLesson, saveSharedLesson, lessonKey, reportQuestion, withoutReported, REPORT_REASONS, ReportReason } from '../services/sharedLessons'
+import { addMistake, recordReview, dueToday, dropFromReview, REVIEW_LESSON_ID } from '../services/review'
 
 // A lesson is a class + exercises. First the "aula": Mivvi explains the topic
 // like a teacher (LessonTheoryView) while the exercises are written in the
@@ -62,7 +64,8 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const [params] = useSearchParams()
   const subject = params.get('s') || localStorage.getItem('mivvi_selectedSubject') || userProfile?.selectedSubjects?.[0] || 'matematica'
   const lang = userProfile?.language || 'pt-PT'
-  const isPractice = lessonId === 99999
+  const isReview = lessonId === REVIEW_LESSON_ID
+  const isPractice = lessonId === 99999 || isReview
   const lessonNumber = isPractice ? undefined : lessonId % 100
   const planTopic = lessonNumber ? getCachedPlan(subject, userProfile?.schoolYear, userProfile?.course)?.[lessonNumber - 1]?.title : undefined
   const request: LessonRequest = { lessonId, subject, schoolYear: userProfile?.schoolYear || '1ano', language: lang, course: userProfile?.course, difficulty: userProfile?.difficulty || 'medium' }
@@ -122,8 +125,11 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const loadExercises = useCallback(async (from: LessonTheory | null) => {
     setExState('loading')
     try {
-      const list = await generateLessonExercises(request, from)
+      const list = await withoutReported(lessonKey(request), await generateLessonExercises(request, from))
       if (!alive.current) return
+      if (list.length < 4) throw new Error('too few')
+      // The first student to open this lesson shares it with everyone else.
+      if (from && !isPractice) saveSharedLesson(request, from, list)
       setExercises(list)
       setResults(list.map(() => null))
       setExState('ready')
@@ -137,9 +143,32 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     alive.current = true
     const timer = setInterval(() => setLoadStep((s) => Math.min(s + 1, 3)), 1600)
     ;(async () => {
+      // Review: the questions due today, no AI needed.
+      if (isReview) {
+        const list = dueToday(subject).map((i) => i.exercise)
+        clearInterval(timer)
+        setExercises(list)
+        setResults(list.map(() => null))
+        setExState(list.length ? 'ready' : 'failed')
+        setPhase('quiz')
+        return
+      }
       // A lesson done before already has its class in the Library.
       const saved = readLibrary().find((i) => i.lessonId === lessonId && i.subject === subject)?.theory
-      const t = isPractice ? null : saved || await generateTheory(request)
+      // Someone already made this lesson: the class and exercises come straight from Firestore.
+      const shared = isPractice ? null : await getSharedLesson(request)
+      if (!alive.current) return
+      if (shared && shared.exercises.length >= 4) {
+        clearInterval(timer)
+        const list = [...shared.exercises].sort(() => Math.random() - 0.5)
+        setTheory(saved || shared.theory)
+        setExercises(list)
+        setResults(list.map(() => null))
+        setExState('ready')
+        setPhase('theory')
+        return
+      }
+      const t = isPractice ? null : saved || shared?.theory || await generateTheory(request)
       if (!alive.current) return
       clearInterval(timer)
       setTheory(t)
@@ -179,6 +208,10 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     setAcceptedSimilar(correct && !exact)
     setResults((prev) => prev.map((r, i) => (i === index ? result : r)))
 
+    // Review: right → comes back later (or is learnt); wrong anywhere → back to the review box.
+    if (isReview) recordReview(subject, exercise, correct)
+    else if (!correct && !inRetryPhase) addMistake(subject, exercise)
+
     if (correct) {
       setScore((p) => ({ correct: p.correct + 1, total: p.total + 1 }))
       soundManager.playSuccess()
@@ -192,7 +225,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       schoolYear: userProfile?.schoolYear,
       summary: theory ? [theory.intro, ...theory.keyPoints].join(' ').slice(0, 600) : undefined,
     }))
-  }, [exercise, answered, checking, answer, hasOptions, index, lang, onMistake, subject, userProfile?.schoolYear, theory])
+  }, [exercise, answered, checking, answer, hasOptions, index, lang, onMistake, subject, userProfile?.schoolYear, theory, isReview, inRetryPhase])
 
   const handleFinishLesson = () => {
     const right = score.correct
@@ -218,6 +251,32 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, exercises.length, retryQueue.length, score, theory])
+
+  // "Reportar pergunta": hidden for this student now, saved so 2+ reports hide it for everyone.
+  const [reportAnchor, setReportAnchor] = useState<HTMLElement | null>(null)
+  const [reportedNote, setReportedNote] = useState(false)
+  const handleReport = (reason: ReportReason) => {
+    setReportAnchor(null)
+    if (!exercise) return
+    soundManager.playClick()
+    reportQuestion(lessonKey(request), exercise, reason)
+    dropFromReview(subject, exercise)
+    setReportedNote(true)
+    setTimeout(() => setReportedNote(false), 2600)
+    // Not answered yet: the question leaves this lesson without counting.
+    if (!answered) {
+      resetExerciseState()
+      // It was the last question: end here (nothing answered at all → just go back).
+      if (index >= exercises.length - 1) {
+        if (retryQueue.length) setShowRetryInterstitial(true)
+        else if (score.total === 0) onBack()
+        else handleFinishLesson()
+        return
+      }
+      setExercises((prev) => prev.filter((_, i) => i !== index))
+      setResults((prev) => prev.filter((_, i) => i !== index))
+    }
+  }
 
   const startRetryPhase = () => {
     setShowRetryInterstitial(false)
@@ -397,6 +456,9 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     )
   }
 
+  // Safety: no question to show (e.g. the last one was just reported) → an empty page, never a crash.
+  if (!exercise) return <Box sx={page} />
+
   const tone = outcome === 'right' ? cv.green : cv.coral
   const isLast = index === exercises.length - 1 && retryQueue.length === 0
 
@@ -418,6 +480,14 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
             {theory && (
               <IconButton onClick={() => { soundManager.playPage(); setPhase('review') }} aria-label="Rever a aula" title="Rever a aula" sx={{ width: 34, height: 34 }}><AutoStoriesOutlined sx={{ fontSize: 18 }} /></IconButton>
             )}
+            <IconButton onClick={(e) => { soundManager.playClick(); setReportAnchor(e.currentTarget) }} aria-label="Reportar pergunta" title="Reportar pergunta" sx={{ width: 34, height: 34, color: cv.muted }}><FlagOutlined sx={{ fontSize: 18 }} /></IconButton>
+            <Menu anchorEl={reportAnchor} open={!!reportAnchor} onClose={() => setReportAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+              PaperProps={{ sx: { mt: 1, borderRadius: '16px', bgcolor: '#222', color: cv.text, minWidth: 260, p: 0.5 } }}>
+              <Typography sx={{ px: 1.5, pt: 1, pb: 0.75, fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: cv.muted }}>Reportar pergunta</Typography>
+              {REPORT_REASONS.map(([id, label]) => (
+                <MenuItem key={id} onClick={() => handleReport(id)} sx={{ borderRadius: '10px', fontSize: 14, py: 1 }}>{label}</MenuItem>
+              ))}
+            </Menu>
             {aiButton}
           </Box>
         </Box>
@@ -528,6 +598,12 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
             </Box>
           )}
         </Box>
+
+        {reportedNote && (
+          <Box sx={{ position: 'fixed', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1, animation: 'lsUp .25s ease both' }}>
+            <Check sx={{ fontSize: 16, color: cv.green }} />Obrigado! Vamos rever esta pergunta.
+          </Box>
+        )}
 
         {/* Bottom sheet: check → result */}
         <Box sx={{ position: 'fixed', left: 0, right: `${inset}px`, bottom: 0, zIndex: 10, transition: 'right .3s cubic-bezier(.22,1,.36,1)' }}>
