@@ -9,6 +9,7 @@ import { soundManager } from '../utils/soundEffects'
 import { Diagram, Points, Terms } from './TheoryBlocks'
 import StepDots, { StepState } from './StepDots'
 import { cv } from '../theme'
+import { fitSvg } from '../utils/fitSvg'
 import { MivviAlive } from './MivviLoader'
 
 // The "aula", step by step: Mivvi explains the topic one part per screen.
@@ -280,7 +281,7 @@ function PartDrawing({ svg, color }: { svg: string | null | undefined; color: st
   return (
     <Box sx={{ mt: 2, borderRadius: '20px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, overflow: 'hidden', aspectRatio: '640 / 300', position: 'relative' }}>
       {svg ? (
-        <Box component="img" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} alt=""
+        <Box component="img" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fitSvg(svg))}`} alt=""
           sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', animation: 'pdIn .6s ease both', '@keyframes pdIn': { from: { opacity: 0, transform: 'scale(.98)' } } }} />
       ) : (
         <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: `radial-gradient(60% 80% at 50% 50%, ${color}14 0%, transparent 70%)`,

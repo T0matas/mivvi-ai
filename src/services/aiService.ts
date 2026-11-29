@@ -1,6 +1,7 @@
 import { Exercise, AIResponse, Subject, LessonTheory } from '../types';
 import { askKodu, streamKodu, KoduMessage } from './codevantumAI';
 import { subjectName, yearNumber, courseInfo, isMathSubject, isLanguageSubject } from '../data/ptCurriculum';
+import { fitSvg } from '../utils/fitSvg';
 import { getCachedPlan, fetchPlan } from './lessonPlan';
 
 // The AI is Kodu, the Codevantum tutor (Groq gpt-oss), reached through this
@@ -205,7 +206,7 @@ export async function generateTheory(req: LessonRequest): Promise<LessonTheory |
 export async function illustrateSection(p: { subject: string; schoolYear: string; lesson: string; heading: string; body: string; color: string }): Promise<string | null> {
   try {
     const svg = (await askKodu({ mode: 'illustration', context: { ...p, subject: subjectName(p.subject), schoolYear: getSchoolYearDescription(p.schoolYear), body: p.body.replace(/\*\*/g, '') } })).trim()
-    return /^<svg[\s\S]*<\/svg>$/i.test(svg) && svg.length > 300 ? svg : null
+    return /^<svg[\s\S]*<\/svg>$/i.test(svg) && svg.length > 300 ? fitSvg(svg) : null
   } catch {
     return null
   }

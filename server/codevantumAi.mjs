@@ -296,18 +296,26 @@ Use 3 or 4 sections that build on each other. Give a "diagram" to 2 or 3 section
     maxTokens: 7000,
     temperature: 0.7,
     raw: true,
-    system: `You are the illustrator of a school app with a dark interface (cards are #1c1c1c). Draw ONE flat vector illustration for one part of a lesson, as a single SVG.
-Rules:
-- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"> with no width/height attributes. No <script>, no <image>, no <foreignObject>, no links, no external fonts or files, no CSS animations.
-- Draw concrete things that SHOW the idea of this part: objects, a small scene, a cut-away view, a simple process with drawn objects. Make it specific to the subject and topic — a student should recognise what is being taught.
-- Style: friendly flat illustration like modern edtech apps; rounded shapes; 2-3 tones per colour for soft shading; a soft shadow under objects; transparent background (the card is already dark). Use the accent colour plus warm complementary tones; keep good contrast on a dark background.
-- Avoid words: at most 3 very short labels (max 2 words each) only if they really help; numbers and symbols drawn on objects are fine.
-- Never draw emoji-style faces on everything; keep it like an illustration in a good textbook.
+    system: `You are the illustrator of Mivvi, a school app with a calm, minimal dark design. Draw ONE illustration for one part of a lesson, as a single SVG, in the app's own visual style.
+Format:
+- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"> with no width/height attributes. No <script>, <image>, <foreignObject>, links, external fonts or files, filters or CSS animations.
+- Transparent background: it sits on a dark card (#1c1c1c). Leave generous empty space around the drawing (keep it inside x 60-580, y 30-270).
+What to draw:
+- ONE clear main subject that SHOWS the idea of this part (an object, a small scene or a cut-away view), centred, plus at most 2 small supporting elements. Specific to the subject and topic, so a student recognises what is taught.
+- Draw it the way a good illustrator would: real proportions and physically correct (a pendulum's string goes from its pivot to the middle of its bob; a wave is one smooth repeating curve; parts of a machine touch where they connect). Prefer drawing the real thing (a clock pendulum, a guitar string, a boat) over abstract lines and arrows.
+The Mivvi style (follow it strictly):
+- Flat shapes only, generously rounded corners (rx 10-24) and round line caps. No outlines/strokes around shapes (a thin line only for details), no black, no drop shadows, no gradients except at most one very subtle one.
+- Palette, nothing else: the main colour ACCENT (given below) and its lighter/darker versions; companion pastels #a9c8f5 (blue), #c9b8ff (lilac), #ff9fbb (pink), #ffdb7c (yellow), #c0eadb (mint), #ff9f88 (coral), #e8c9a6 (sand), #b7e4a1 (green); off-white #f4f4f5 for highlights; dark greys #2f2f2f/#3a3a3a ONLY for small details and bases, never for the main objects. The main objects are always in bright pastel colours (ACCENT and companions) so they glow on the dark card. Use at most 4 colours plus the greys.
+- Shading: one flat lighter or darker tone of the same colour on one side, never more. Under each object, a flat ellipse in #2a2a2a as its ground.
+- Simple and calm: few big shapes, little detail, lots of breathing room, like icons drawn larger — the kind of illustration you'd find in a modern minimal app, not a cartoon or a textbook print.
+- No faces on objects. Don't stack two similar shapes on top of each other, and don't let lines cross objects by accident.
+- Before answering, check your drawing: every shape stays fully inside x 60-580 and y 30-270 (nothing cut by the edges), lines connect exactly where they should, nothing floats without reason, and it looks deliberate and finished — not like a random AI drawing.
+- At most 2 tiny labels (max 2 words, font-family sans-serif, fill #a1a1aa, font-size 14) only if they really help.
 Reply ONLY with the SVG code.`,
     user: `Subject: ${clean(ctx.subject, 80)} (${clean(ctx.schoolYear, 60)}).
 Lesson: ${clean(ctx.lesson, 100)}.
 This part: "${clean(ctx.heading, 80)}" — ${clean(ctx.body, 500)}
-Accent colour: ${/^#[0-9a-f]{6}$/i.test(ctx.color || '') ? ctx.color : '#a9c8f5'}.`,
+ACCENT (main colour): ${/^#[0-9a-f]{6}$/i.test(ctx.color || '') ? ctx.color : '#a9c8f5'}.`,
   }),
 
   grade: (ctx) => ({
@@ -433,6 +441,8 @@ export function cleanSvg(text) {
     .replace(/javascript:/gi, '');
   if (!/^<svg[^>]*viewBox=/i.test(svg)) svg = svg.replace(/^<svg/i, '<svg viewBox="0 0 640 300"');
   if (!/xmlns=/.test(svg.slice(0, 300))) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  // Labels always readable on the dark card, in the app's grey and font.
+  svg = svg.replace(/^(<svg[^>]*>)/i, '$1<style>text{fill:#a1a1aa !important;font-family:Inter,Segoe UI,Arial,sans-serif !important;font-weight:500}</style>');
   return svg;
 }
 
@@ -556,17 +566,17 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
 
     /** Any OpenAI-compatible provider (the backups below). */
     // Each backup gets 20 s at most, so one stuck provider doesn't block the next.
-    const callProvider = (p) => {
+    const callProvider = (p, { timeoutMs = 20000, extra = [] } = {}) => {
       const own = new AbortController()
       const stop = () => own.abort()
       controller.signal.addEventListener('abort', stop)
-      const t = setTimeout(stop, 20000)
+      const t = setTimeout(stop, timeoutMs)
       return fetchImpl(p.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(p.key && { Authorization: `Bearer ${p.key}` }) },
       body: JSON.stringify({
         model: p.model,
-        messages: [{ role: 'system', content: prompt.system }, ...messages.map(toProvider)],
+        messages: [{ role: 'system', content: prompt.system }, ...messages.map(toProvider), ...extra],
         temperature: prompt.temperature,
         max_tokens: prompt.maxTokens,
         ...(p.reasoning && { reasoning_effort: 'low' }),
@@ -598,8 +608,10 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
       let upstream
       let wait = 0
       if (prompt.prefer === 'gemini') {
-        for (const p of backups.filter((b) => b.name.startsWith('gemini'))) {
-          const r = await callProvider(p)
+        // Drawings: Gemini Flash first (it draws more carefully), Flash-Lite if Flash is busy.
+        const order = ['gemini', 'gemini-lite']
+        for (const p of backups.filter((b) => order.includes(b.name)).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name))) {
+          const r = await callProvider(p, { timeoutMs: p.name === 'gemini' ? 10000 : 20000 })
           console.warn('[codevantum-ai] preferred', p.name, '->', r.status)
           if (r.ok) { upstream = r; break }
         }
@@ -659,7 +671,21 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
 
       const data = await upstream.json();
       let reply = data.choices?.[0]?.message?.content || '';
-      if (mode === 'illustration') reply = cleanSvg(reply);
+      if (mode === 'illustration') {
+        reply = cleanSvg(reply);
+        // Second look: the AI checks its own drawing and fixes what looks wrong or "AI-made".
+        const fixer = backups.find((b) => b.name === 'gemini-lite');
+        if (reply && fixer) {
+          const fix = await callProvider(fixer, { timeoutMs: 12000, extra: [
+            { role: 'assistant', content: reply },
+            { role: 'user', content: 'Review this drawing as a strict art director and return a corrected version. Remove any shape that has no clear meaning (random blobs, stray lines, floating bits). Fix anything cut by the edges, wrong proportions, parts that should connect but do not, and accidental overlaps. Make it look deliberate, natural and finished in the Mivvi style, simpler rather than busier. Keep the same idea. Reply ONLY with the SVG code.' },
+          ] });
+          if (fix.ok) {
+            const fixed = cleanSvg((await fix.json().catch(() => ({}))).choices?.[0]?.message?.content || '');
+            if (fixed.length > 300) reply = fixed;
+          }
+        }
+      }
       if (!reply) return sendJson(res, 502, { error: 'A IA devolveu uma resposta vazia.' });
       return sendJson(res, 200, { reply, model });
     } catch (error) {
