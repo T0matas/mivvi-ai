@@ -145,7 +145,7 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
                     <NotificationsActiveRounded sx={{ fontSize: 22, color: remindersOn ? cv.green : cv.muted }} />
                     <Box sx={{ flex: 1 }}>
                         <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Lembretes</Typography>
-                        <Typography sx={{ fontSize: 13, color: reminderMsg ? cv.coral : cv.muted }}>{reminderMsg || (remindersOn ? 'Ligados: avisamos-te quando tiveres perguntas para rever.' : 'Recebe um aviso quando tiveres perguntas para rever.')}</Typography>
+                        <Typography sx={{ fontSize: 13, color: reminderMsg ? cv.coral : cv.muted }}>{reminderMsg || (remindersOn ? 'Ligados: avisamos-te se passares 3 dias sem estudar.' : 'Recebe um aviso se passares 3 dias sem estudar.')}</Typography>
                     </Box>
                     <Box sx={{ width: 40, height: 24, borderRadius: 999, bgcolor: remindersOn ? cv.green : cv.surface, position: 'relative', transition: 'background-color .2s', flexShrink: 0 }}>
                         <Box sx={{ position: 'absolute', top: 3, left: remindersOn ? 19 : 3, width: 18, height: 18, borderRadius: '50%', bgcolor: '#fff', transition: 'left .2s' }} />

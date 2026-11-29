@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Box, Typography } from '@mui/material'
-import { ArrowBack, ArrowForward, Check, Search } from '@mui/icons-material'
+import { ArrowBack, ArrowForward, Check, Search, NotificationsActiveRounded } from '@mui/icons-material'
+import { askNotificationPermission, shouldAskNotifications } from '../services/reminders'
 import { SchoolYear, Subject, UserProfile } from '../types'
 import Mascot from './Mascot'
 import { SubjectTile } from './SubjectDoodle'
@@ -21,7 +22,7 @@ interface OnboardingProps {
     onComplete: (profile: UserProfile) => void
 }
 
-type Step = 'name' | 'year' | 'course' | 'subjects' | 'account'
+type Step = 'name' | 'year' | 'course' | 'subjects' | 'notify' | 'account'
 
 const TITLES: Record<Step, { title: string; hint: string }> = {
     name: { title: 'Como te chamas?', hint: 'É o teu nome no Mivvi e o teu ID para os amigos te encontrarem. Tem de ser único.' },
@@ -29,6 +30,7 @@ const TITLES: Record<Step, { title: string; hint: string }> = {
     year: { title: 'Em que ano andas?', hint: 'As lições seguem o programa português do teu ano.' },
     course: { title: 'Qual é o teu curso?', hint: 'No secundário, as disciplinas dependem do curso.' },
     subjects: { title: 'Que disciplinas queres estudar?', hint: 'Escolhe uma ou mais. Podes mudar quando quiseres.' },
+    notify: { title: 'Queres que o Mivvi te lembre?', hint: 'Só se passares 3 dias sem abrir o Mivvi, um aviso para voltares. Podes desligar no Perfil quando quiseres.' },
 }
 
 /** A name suggestion from the Google account: first name, only allowed characters. */
@@ -60,7 +62,10 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     const [query, setQuery] = useState('')
 
     const [startedSignedIn] = useState(() => !!auth.currentUser)
-    const steps: Step[] = ['name', 'year', ...(isSecondary(year) ? ['course' as Step] : []), 'subjects', ...(startedSignedIn ? [] : ['account' as Step])]
+    // Notifications are asked once, here (browsers always need the student's OK).
+    const [askNotify] = useState(shouldAskNotifications)
+    const [notifyState, setNotifyState] = useState<'idle' | 'on' | 'off'>('idle')
+    const steps: Step[] = ['name', 'year', ...(isSecondary(year) ? ['course' as Step] : []), 'subjects', ...(askNotify ? ['notify' as Step] : []), ...(startedSignedIn ? [] : ['account' as Step])]
     const step = steps[stepIndex]
     const groups = subjectGroupsFor(year, course)
     const allSubjects = [...new Set(groups.flatMap((g) => g.items))]
@@ -68,7 +73,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     const q = query.trim().toLowerCase()
 
     const valid = (step === 'name' && !!name.trim() && !problem && nameState !== 'taken' && nameState !== 'checking')
-        || (step === 'year' && !!year) || (step === 'course' && !!course) || (step === 'subjects' && subjects.length > 0) || step === 'account'
+        || (step === 'year' && !!year) || (step === 'course' && !!course) || (step === 'subjects' && subjects.length > 0) || step === 'notify' || step === 'account'
 
     const finish = (uid?: string) => {
         soundManager.playSuccess()
@@ -95,6 +100,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
     const comment = (() => {
         if (step === 'name') return name.trim() && !problem ? `Prazer, ${name.trim()}! 👋` : 'Olá! Sou o Mivvi. Primeiro, como te chamas?'
         if (step === 'account') return user ? 'Conta ligada! Já podes começar.' : 'Quase lá! Queres guardar o teu progresso?'
+        if (step === 'notify') return notifyState === 'on' ? 'Combinado! Eu aviso-te. 🔔' : 'Eu lembro-te de estudar, se quiseres.'
         if (step === 'year') return year ? `${yearNumber(year)}.º ano, boa! Vamos a isso.` : 'Olá! Sou o Mivvi. Vamos montar o teu plano de estudo.'
         if (step === 'course') return course ? `${courseInfo(course)?.name}? Fixe!` : 'E o teu curso? Assim sei que disciplinas tens.'
         return subjects.length ? `${subjects.length} ${subjects.length === 1 ? 'disciplina' : 'disciplinas'}. Vou preparar um plano para cada uma, ao nível do teu ano.` : 'Agora escolhe o que queres praticar comigo.'
@@ -193,6 +199,29 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                             <Typography sx={{ mt: 1, fontSize: 13.5, minHeight: 20, color: problem || nameState === 'taken' ? cv.coral : nameState === 'free' ? cv.green : cv.muted }}>
                                 {problem || (nameState === 'checking' ? 'A verificar…' : nameState === 'taken' ? 'Esse nome já existe. Experimenta outro (por exemplo com um número).' : nameState === 'free' ? 'Este nome está livre ✓' : nameState === 'unknown' ? 'Não deu para verificar agora; confirmamos quando criares a conta.' : 'Letras, números, "_" ou ".", sem espaços.')}
                             </Typography>
+                        </Box>
+                    )}
+
+                    {/* Notifications: asked once, with the browser's own permission prompt */}
+                    {step === 'notify' && (
+                        <Box sx={{ maxWidth: 420, p: 2.5, borderRadius: '24px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}` }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                                <Box sx={{ width: 44, height: 44, borderRadius: '14px', bgcolor: notifyState === 'on' ? 'rgba(125,219,168,.15)' : 'rgba(96,165,250,.14)', color: notifyState === 'on' ? cv.green : cv.accent, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                                    {notifyState === 'on' ? <Check /> : <NotificationsActiveRounded />}
+                                </Box>
+                                <Box>
+                                    <Typography sx={{ fontWeight: 600 }}>{notifyState === 'on' ? 'Notificações ativadas' : notifyState === 'off' ? 'Notificações bloqueadas' : 'Lembretes do Mivvi'}</Typography>
+                                    <Typography sx={{ fontSize: 13, color: cv.muted, lineHeight: 1.45 }}>
+                                        {notifyState === 'on' ? 'Vais receber um aviso quando for hora de estudar ou rever.' : notifyState === 'off' ? 'Podes ativar mais tarde no cadeado ao lado do endereço do site.' : '"O Mivvi tem saudades 🐱" — só se estiveres 3 dias sem estudar.'}
+                                    </Typography>
+                                </Box>
+                            </Box>
+                            {notifyState === 'idle' && (
+                                <Box component="button" onClick={async () => { soundManager.playClick(); const ok = await askNotificationPermission(); setNotifyState(ok ? 'on' : 'off'); if (ok) soundManager.playSuccess() }}
+                                    sx={{ mt: 2, width: '100%', height: 46, border: 0, borderRadius: 999, bgcolor: '#fff', color: '#0d0d0d', font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 1, '&:hover': { bgcolor: '#e6e6e6' } }}>
+                                    <NotificationsActiveRounded sx={{ fontSize: 19 }} />Ativar notificações
+                                </Box>
+                            )}
                         </Box>
                     )}
 
@@ -307,7 +336,7 @@ export default function Onboarding({ onComplete }: OnboardingProps) {
                         sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 1, height: 46, minWidth: { xs: 160, sm: 200 }, px: 3, border: 0, borderRadius: 999, font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer',
                             bgcolor: '#fff', color: '#0d0d0d', transition: 'background-color .15s, opacity .2s',
                             '&:hover:not(:disabled)': { bgcolor: '#e6e6e6' }, '&:disabled': { bgcolor: cv.surface, color: cv.faint, cursor: 'default' } }}>
-                        {step === 'account' && !user ? 'Continuar sem conta' : stepIndex === steps.length - 1 ? 'Começar' : 'Continuar'}
+                        {step === 'account' && !user ? 'Continuar sem conta' : step === 'notify' && notifyState === 'idle' ? 'Agora não' : stepIndex === steps.length - 1 ? 'Começar' : 'Continuar'}
                         {stepIndex === steps.length - 1 ? <Check sx={{ fontSize: 19 }} /> : <ArrowForward sx={{ fontSize: 19 }} />}
                     </Box>
                 </Box>

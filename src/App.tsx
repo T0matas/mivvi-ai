@@ -17,6 +17,7 @@ const APITester = lazy(() => import('./components/APITester'))
 const ResetData = lazy(() => import('./components/ResetData'))
 const Exam = lazy(() => import('./components/Exam'))
 import { REVIEW_LESSON_ID } from './services/review'
+import { markStudied } from './services/reminders'
 import LessonContainer from './components/LessonContainer';
 import Welcome from './components/Welcome';
 import Onboarding from './components/Onboarding';
@@ -338,6 +339,7 @@ function App() {
   }
 
   const handleLessonComplete = (xpGained: number, correct: number, total: number, gemsEarned: number = 0, subject?: string) => {
+    markStudied() // no reminder today
     updateActivity(); // Track activity
     // Practice and review don't count as lessons done.
     const isPractice = selectedLesson === 99999 || selectedLesson === REVIEW_LESSON_ID;

@@ -1,7 +1,7 @@
 // Vercel Cron (see vercel.json): once a day, sends the reminders.
-// For every student with reminders on (users/{uid}.push.enabled) whose next
-// review is due, a notification goes to each of their devices through Firebase
-// Cloud Messaging. Needs two env vars on Vercel:
+// Every student with reminders on (users/{uid}.push.enabled) who hasn't opened
+// or used the app for 3 days gets a notification on each of their devices
+// through Firebase Cloud Messaging — at most once every 3 days. Needs two env vars on Vercel:
 //   FIREBASE_SERVICE_ACCOUNT — the JSON of a service account key (Firebase
 //     console → Project settings → Service accounts → Generate new private key)
 //   CRON_SECRET — any long random text; Vercel sends it so only the cron can call this.
@@ -42,13 +42,15 @@ export default async function handler(req, res) {
   let sent = 0, removed = 0
   for (const r of rows) {
     const push = val(r.document.fields.push) || {}
+    // Only after 3 days without opening or using the app, and at most once every 3 days.
+    const DAYS3 = 3 * 86400000
+    const inactive = !push.lastActive || now - push.lastActive >= DAYS3
+    const nudgedRecently = push.lastNudge && now - push.lastNudge < DAYS3
+    if (!inactive || nudgedRecently) continue
     const due = push.reviewDueAt && push.reviewDueAt <= now
-    // Nothing due: a gentle nudge only if they haven't opened the app for 3 days.
-    const idle = !push.lastActive || now - push.lastActive > 3 * 86400000
-    if (!due && !idle) continue
     const message = due
-      ? { title: 'Hora de rever 🧠', body: 'Tens perguntas para rever hoje. São só uns minutos!' }
-      : { title: 'O Mivvi tem saudades 🐱', body: 'Bora aprender um bocadinho hoje?' }
+      ? { title: 'Tens perguntas à tua espera 🧠', body: 'Há 3 dias que não passas pelo Mivvi. Bora rever uns minutos?' }
+      : { title: 'O Mivvi tem saudades 🐱', body: 'Há 3 dias que não estudas. Bora fazer uma lição rápida?' }
     const keep = []
     for (const t of push.tokens || []) {
       const s = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, { method: 'POST', headers: auth,
@@ -56,12 +58,9 @@ export default async function handler(req, res) {
       if (s.ok) { sent++; keep.push(t) } else if (s.status === 404 || s.status === 400) removed++ // the device unsubscribed
       else keep.push(t)
     }
-    // Forget devices that no longer exist.
-    if (keep.length !== (push.tokens || []).length) {
-      const name = r.document.name
-      await fetch(`https://firestore.googleapis.com/v1/${name}?updateMask.fieldPaths=push.tokens`, { method: 'PATCH', headers: auth,
-        body: JSON.stringify({ fields: { push: { mapValue: { fields: { tokens: { arrayValue: { values: keep.map((x) => ({ stringValue: x })) } } } } } } }) })
-    }
+    // Remember the nudge (so it's not repeated for 3 days) and forget devices that no longer exist.
+    await fetch(`https://firestore.googleapis.com/v1/${r.document.name}?updateMask.fieldPaths=push.tokens&updateMask.fieldPaths=push.lastNudge`, { method: 'PATCH', headers: auth,
+      body: JSON.stringify({ fields: { push: { mapValue: { fields: { tokens: { arrayValue: { values: keep.map((x) => ({ stringValue: x })) } }, lastNudge: { integerValue: String(now) } } } } } }) })
   }
   return res.status(200).json({ students: rows.length, sent, removed })
 }
