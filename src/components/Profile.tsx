@@ -1,5 +1,7 @@
 import { Box, Typography, Dialog, DialogContent, TextField, DialogActions, Button } from '@mui/material'
-import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded } from '@mui/icons-material'
+import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded, AdminPanelSettingsRounded, ArrowForward } from '@mui/icons-material'
+import { useNavigate } from 'react-router-dom'
+import { useIsAdmin } from '../services/admin'
 import { SubjectTile } from './SubjectDoodle'
 import { subjectName, yearLabel as ptYearLabel, courseInfo } from '../data/ptCurriculum'
 import SubjectPicker from './SubjectPicker'
@@ -32,6 +34,8 @@ interface ProfileProps {
 
 export default function Profile({ userProfile, userProgress, onUpdateProfile, me, social, onAddFriend, onMessage }: ProfileProps) {
     const user = useAuthUser()
+    const admin = useIsAdmin()
+    const navigate = useNavigate()
     const [yearOpen, setYearOpen] = useState(false)
     const [claimOpen, setClaimOpen] = useState(false)
 
@@ -123,6 +127,19 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
                     </Box>
                 </Box>
             </Box>
+
+            {/* Admin tools: only for the administrator's account */}
+            {admin && (
+                <Box component="button" onClick={() => { soundManager.playClick(); navigate('/preparar') }}
+                    sx={{ ...card, mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: 2, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer', '&:hover': { bgcolor: '#202020' } }}>
+                    <AdminPanelSettingsRounded sx={{ fontSize: 22, color: cv.accent }} />
+                    <Box sx={{ flex: 1 }}>
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Administração · Preparar aulas</Typography>
+                        <Typography sx={{ fontSize: 13, color: cv.muted }}>Só tu vês isto.</Typography>
+                    </Box>
+                    <ArrowForward sx={{ fontSize: 19, color: cv.muted }} />
+                </Box>
+            )}
 
             {/* Stats */}
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr', gap: 1.25, mt: 1.25 }}>

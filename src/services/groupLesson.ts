@@ -34,7 +34,7 @@ export interface SessionAnswers {
 const sessions = (gid: string) => collection(db, 'groups', gid, 'sessions')
 
 export async function startSession(gid: string, me: { uid: string; name: string }, subject: string, topic: string, questions: Exercise[]) {
-  const clean = JSON.parse(JSON.stringify(questions.map((q) => ({ question: q.question, options: q.options, correctAnswer: q.correctAnswer, acceptedAnswers: q.acceptedAnswers || [], type: q.type, visual: q.visual || null, hint: q.hint || null }))))
+  const clean = JSON.parse(JSON.stringify(questions.map((q) => ({ question: q.question, options: q.options, correctAnswer: q.correctAnswer, acceptedAnswers: q.acceptedAnswers || [], type: q.type, exerciseType: q.exerciseType || null, audioText: q.audioText || null, visual: q.visual || null, hint: q.hint || null }))))
   const ref = await addDoc(sessions(gid), { host: me.uid, hostName: me.name, subject, topic, questions: clean, index: 0, phase: 'question', explanations: {}, createdAt: Date.now(), at: serverTimestamp() })
   // The invitation in the chat: a card with "Entrar" for everyone in the group.
   sendToThread(groupRef(gid), me, topic, { kind: 'lesson', sessionId: ref.id }).catch(() => { /* fine */ })

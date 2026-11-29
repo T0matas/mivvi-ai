@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Box, Dialog, Typography, IconButton, CircularProgress } from '@mui/material'
-import { Close, Check, ArrowForward, VisibilityRounded, SchoolRounded, EmojiEventsRounded } from '@mui/icons-material'
+import { Close, Check, ArrowForward, VisibilityRounded, SchoolRounded, EmojiEventsRounded, VolumeUp } from '@mui/icons-material'
 import { Exercise, UserProfile } from '../types'
 import { GroupSession, SessionAnswers, subscribeSession, subscribeAnswers, submitAnswer, hostUpdate, setExplanation, startSession } from '../services/groupLesson'
-import { generateLessonExercises, getAIFeedback, normalizeAnswer, isCloseEnough } from '../services/aiService'
+import { generateLessonExercises, getAIFeedback, normalizeAnswer, checkTypedAnswer } from '../services/aiService'
+import { playListeningAudio } from '../services/audioService'
+import { voiceLanguage, preloadVoice, prepareClips, stopPiper } from '../services/piperVoice'
 import { fetchPlan, getCachedPlan } from '../services/lessonPlan'
 import { subjectName, subjectColor } from '../data/ptCurriculum'
 import { SubjectTile } from './SubjectDoodle'
@@ -115,12 +117,36 @@ export default function GroupLesson({ gid, sid, me, members, onClose }: { gid: s
       .then((f) => setExplanation(gid, sid, i, f.explanation)).catch(() => { /* fine */ })
   }, [isHost, reveal, i])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Answers can be changed until the host reveals the right one.
-  const answer = (value: string) => {
-    if (!q || reveal || mine?.answer === value) return
-    const correct = typing ? isCloseEnough(value, q as Exercise) : normalizeAnswer(value) === normalizeAnswer(q.correctAnswer)
-    submitAnswer(gid, sid, me, i, value, correct).catch(() => { /* offline */ })
+  // Answers can be changed until the host reveals the right one. Typed answers
+  // are checked like in a normal lesson: close enough counts, and when in doubt
+  // the AI decides whether it means the same.
+  const [checking, setChecking] = useState(false)
+  const answer = async (value: string) => {
+    if (!q || reveal || mine?.answer === value || checking) return
     soundManager.playSelect()
+    let correct: boolean
+    if (typing) {
+      setChecking(true)
+      correct = (await checkTypedAnswer(value, q as Exercise).catch(() => ({ correct: false }))).correct
+      setChecking(false)
+    } else correct = normalizeAnswer(value) === normalizeAnswer(q.correctAnswer)
+    submitAnswer(gid, sid, me, i, value, correct).catch(() => { /* offline */ })
+  }
+
+  // Listening questions: Mivvi's voice reads the audio (prepared ahead, like in a lesson).
+  const lang = voiceLanguage(session?.subject || '', 'pt-PT')
+  const listening = !!q && q.exerciseType === 'listening' && !!(q.audioText || q.question)
+  const [playing, setPlaying] = useState(false)
+  const [voiceLoad, setVoiceLoad] = useState<number | null>(null)
+  useEffect(() => {
+    const texts = (session?.questions || []).filter((x: any) => x.exerciseType === 'listening').map((x: any) => x.audioText || x.question)
+    if (texts.length) preloadVoice(lang).then(() => prepareClips(texts, lang), () => { /* browser voice */ })
+  }, [session?.questions?.length, lang])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopPiper(), [i])
+  const play = async () => {
+    if (!q || playing || voiceLoad !== null) return
+    setVoiceLoad(0)
+    await playListeningAudio(q.audioText || q.question, lang, () => { setVoiceLoad(null); setPlaying(true) }, () => { setVoiceLoad(null); setPlaying(false) }, (f) => setVoiceLoad(f))
   }
 
   const page = { position: 'fixed' as const, inset: 0, zIndex: 1450, bgcolor: cv.bg, color: cv.text, overflowY: 'auto' as const, textAlign: 'left' as const }
@@ -190,6 +216,23 @@ export default function GroupLesson({ gid, sid, me, members, onClose }: { gid: s
           )}
           <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: cv.muted, textTransform: 'uppercase', letterSpacing: '.07em', mb: 0.75 }}>Pergunta {i + 1} de {session.questions.length}</Typography>
           <Typography sx={{ fontFamily: cv.display, fontSize: { xs: 19, sm: 22 }, fontWeight: 700, lineHeight: 1.35 }}>{q.question}</Typography>
+          {listening && (
+            <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1.5, p: '8px 12px 8px 8px', borderRadius: '16px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}` }}>
+              <Box component="button" onClick={play} aria-label="Ouvir" sx={{ width: 42, height: 42, flexShrink: 0, border: 0, borderRadius: '50%', background: cv.send, color: '#fff', cursor: 'pointer', display: 'grid', placeItems: 'center', '&:active': { transform: 'scale(.94)' } }}>
+                <VolumeUp sx={{ fontSize: 21 }} />
+              </Box>
+              <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: '3px', height: 26 }} aria-hidden>
+                {Array.from({ length: 26 }).map((_, k) => (
+                  <Box key={k} sx={{ flex: 1, borderRadius: 999, bgcolor: playing ? cv.accent : '#3a3a3a', height: `${30 + Math.abs(Math.sin(k * 1.7)) * 70}%`,
+                    animation: playing ? `glWave .9s ease-in-out ${(k % 7) * 0.08}s infinite` : 'none',
+                    '@keyframes glWave': { '0%, 100%': { transform: 'scaleY(.45)' }, '50%': { transform: 'scaleY(1)' } } }} />
+                ))}
+              </Box>
+              <Typography sx={{ fontSize: 12.5, color: cv.muted, minWidth: 56, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                {playing ? 'A tocar…' : voiceLoad !== null ? (voiceLoad > 0 && voiceLoad < 1 ? `A preparar… ${Math.round(voiceLoad * 100)}%` : 'A preparar…') : 'Ouvir'}
+              </Typography>
+            </Box>
+          )}
           {q.visual && <Box sx={{ mt: 2 }}><QuestionVisual visual={q.visual} subject={session.subject} /></Box>}
 
           {typing ? (
@@ -197,7 +240,7 @@ export default function GroupLesson({ gid, sid, me, members, onClose }: { gid: s
               <Box component="input" value={typed || (mine ? mine.answer : '')} disabled={reveal} placeholder="A tua resposta" onChange={(e: React.ChangeEvent<HTMLInputElement>) => setTyped(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' && typed.trim()) answer(typed) }}
                 sx={{ flex: 1, minWidth: 0, height: 48, px: 1.75, borderRadius: '14px', border: 0, outline: 'none', font: 'inherit', fontSize: 15.5, color: cv.text, bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.borderStrong}` }} />
-              {!reveal && <Box component="button" disabled={!typed.trim() || typed === mine?.answer} onClick={() => answer(typed)} sx={btn}>{mine ? 'Alterar' : 'Responder'}</Box>}
+              {!reveal && <Box component="button" disabled={!typed.trim() || typed === mine?.answer || checking} onClick={() => answer(typed)} sx={btn}>{checking ? <CircularProgress size={15} sx={{ color: cv.muted }} /> : mine ? 'Alterar' : 'Responder'}</Box>}
             </Box>
           ) : (
             <Box sx={{ mt: 2.25, display: 'grid', gap: 0.75 }}>

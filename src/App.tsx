@@ -11,6 +11,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useParams, Navigate } from 'react-router-dom';
 import Dashboard from './components/Dashboard';
 import { REVIEW_LESSON_ID } from './services/review'
+import PrepareLessons from './components/PrepareLessons'
 import LessonContainer from './components/LessonContainer';
 import Welcome from './components/Welcome';
 import Onboarding from './components/Onboarding';
@@ -583,6 +584,7 @@ function App() {
             </PageTransition>
           } />
           <Route path="/add/:handle" element={<AddFriendLink />} />
+          <Route path="/preparar" element={<PrepareLessons />} />
           <Route path="/exam" element={
             <ExamRoute userProfile={userProfile} userProgress={userProgress} onRecord={(subject, last) => setUserProgress((prev) => {
               const before = prev.exams?.[subject]
