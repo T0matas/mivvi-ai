@@ -1,7 +1,8 @@
 import { Box, Typography, Dialog, DialogContent, TextField, DialogActions, Button } from '@mui/material'
-import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded, AdminPanelSettingsRounded, ArrowForward } from '@mui/icons-material'
+import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded, AdminPanelSettingsRounded, ArrowForward, NotificationsActiveRounded } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { useIsAdmin } from '../services/admin'
+import { remindersAvailable, enableReminders, disableReminders, useRemindersOn } from '../services/reminders'
 import { SubjectTile } from './SubjectDoodle'
 import { subjectName, yearLabel as ptYearLabel, courseInfo } from '../data/ptCurriculum'
 import SubjectPicker from './SubjectPicker'
@@ -35,6 +36,15 @@ interface ProfileProps {
 export default function Profile({ userProfile, userProgress, onUpdateProfile, me, social, onAddFriend, onMessage }: ProfileProps) {
     const user = useAuthUser()
     const admin = useIsAdmin()
+    const [remindersOn, setRemindersOn] = useRemindersOn()
+    const [reminderMsg, setReminderMsg] = useState('')
+    const toggleReminders = async () => {
+        soundManager.playClick()
+        if (remindersOn) { await disableReminders(); setRemindersOn(false); return }
+        const ok = await enableReminders().catch(() => false)
+        setRemindersOn(ok)
+        setReminderMsg(ok ? '' : 'Não foi possível ligar: permite as notificações do Mivvi nas definições do browser.')
+    }
     const navigate = useNavigate()
     const [yearOpen, setYearOpen] = useState(false)
     const [claimOpen, setClaimOpen] = useState(false)
@@ -128,14 +138,29 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
                 </Box>
             </Box>
 
+            {/* Daily reminders (push notifications) */}
+            {user && remindersAvailable() && remindersOn !== null && (
+                <Box component="button" onClick={toggleReminders}
+                    sx={{ ...card, mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: 2, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer', '&:hover': { bgcolor: '#202020' } }}>
+                    <NotificationsActiveRounded sx={{ fontSize: 22, color: remindersOn ? cv.green : cv.muted }} />
+                    <Box sx={{ flex: 1 }}>
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Lembretes</Typography>
+                        <Typography sx={{ fontSize: 13, color: reminderMsg ? cv.coral : cv.muted }}>{reminderMsg || (remindersOn ? 'Ligados: avisamos-te quando tiveres perguntas para rever.' : 'Recebe um aviso quando tiveres perguntas para rever.')}</Typography>
+                    </Box>
+                    <Box sx={{ width: 40, height: 24, borderRadius: 999, bgcolor: remindersOn ? cv.green : cv.surface, position: 'relative', transition: 'background-color .2s', flexShrink: 0 }}>
+                        <Box sx={{ position: 'absolute', top: 3, left: remindersOn ? 19 : 3, width: 18, height: 18, borderRadius: '50%', bgcolor: '#fff', transition: 'left .2s' }} />
+                    </Box>
+                </Box>
+            )}
+
             {/* Admin tools: only for the administrator's account */}
             {admin && (
-                <Box component="button" onClick={() => { soundManager.playClick(); navigate('/preparar') }}
+                <Box component="button" onClick={() => { soundManager.playClick(); navigate('/admin') }}
                     sx={{ ...card, mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: 2, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer', '&:hover': { bgcolor: '#202020' } }}>
                     <AdminPanelSettingsRounded sx={{ fontSize: 22, color: cv.accent }} />
                     <Box sx={{ flex: 1 }}>
-                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Administração · Preparar aulas</Typography>
-                        <Typography sx={{ fontSize: 13, color: cv.muted }}>Só tu vês isto.</Typography>
+                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Administração</Typography>
+                        <Typography sx={{ fontSize: 13, color: cv.muted }}>Preparar aulas, reports, estatísticas, moderação e erros. Só tu vês isto.</Typography>
                     </Box>
                     <ArrowForward sx={{ fontSize: 19, color: cv.muted }} />
                 </Box>

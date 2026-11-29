@@ -90,3 +90,17 @@ h6 {
 /* No visible scrollbars anywhere: pages and panels still scroll with the wheel, touch and keyboard. */
 * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Accessibility: a clear outline when moving with the keyboard (not on mouse clicks). */
+:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; border-radius: 6px; }
+button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
+
+/* Accessibility: people who asked their device for less motion get (almost) no animations. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

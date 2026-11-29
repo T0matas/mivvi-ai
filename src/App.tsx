@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import {
   ThemeProvider,
   CssBaseline,
@@ -10,15 +10,17 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 import { BrowserRouter as Router, Routes, Route, useNavigate, useParams, Navigate } from 'react-router-dom';
 import Dashboard from './components/Dashboard';
+// Screens few people open load only when needed (a lighter app on phones).
+const Admin = lazy(() => import('./components/Admin'))
+const AITutor = lazy(() => import('./components/AITutor'))
+const APITester = lazy(() => import('./components/APITester'))
+const ResetData = lazy(() => import('./components/ResetData'))
+const Exam = lazy(() => import('./components/Exam'))
 import { REVIEW_LESSON_ID } from './services/review'
-import PrepareLessons from './components/PrepareLessons'
 import LessonContainer from './components/LessonContainer';
 import Welcome from './components/Welcome';
 import Onboarding from './components/Onboarding';
 import SplashScreen from './components/SplashScreen';
-import AITutor from './components/AITutor';
-import APITester from './components/APITester';
-import ResetData from './components/ResetData';
 import PageTransition from './components/PageTransition';
 import { UserProgress, UserProfile, Subject } from './types';
 import { soundManager } from './utils/soundEffects';
@@ -29,7 +31,6 @@ import { readCloud, saveToCloud, mergeProgress } from './services/cloudSync';
 import { claimName, updatePublicProfile, heartbeat, toHandle, NameTakenError } from './services/social';
 import { syncLibrary } from './services/library';
 import NameClaimDialog from './components/NameClaimDialog';
-import Exam from './components/Exam';
 import { ExamResult } from './types';
 
 /** /add/<name> (from a friend's QR code): remember who to add, then open the app. */
@@ -521,6 +522,7 @@ function App() {
       {showSplash ? (
         <SplashScreen onComplete={handleSplashComplete} />
       ) : (
+        <Suspense fallback={<Box sx={{ minHeight: '100dvh', bgcolor: '#141414' }} />}>
         <Routes>
           <Route path="/onboarding" element={
             <PageTransition>
@@ -584,7 +586,8 @@ function App() {
             </PageTransition>
           } />
           <Route path="/add/:handle" element={<AddFriendLink />} />
-          <Route path="/preparar" element={<PrepareLessons />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/preparar" element={<Navigate to="/admin" replace />} />
           <Route path="/exam" element={
             <ExamRoute userProfile={userProfile} userProgress={userProgress} onRecord={(subject, last) => setUserProgress((prev) => {
               const before = prev.exams?.[subject]
@@ -603,6 +606,7 @@ function App() {
             </PageTransition>
           } />
         </Routes>
+        </Suspense>
       )}
       <NameClaimDialog
         open={nameConflict && !!syncedUid}

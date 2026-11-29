@@ -1,10 +1,13 @@
 <!doctype html>
-<html lang="pt-BR" style="background:#141414">
+<html lang="pt-PT" style="background:#141414">
 
 <head>
   <meta charset="UTF-8" />
   <meta name="theme-color" content="#141414" />
   <link rel="icon" type="image/svg+xml" href="/mivvi-favicon.svg" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <!-- CSP Policy allowing Firebase to work -->
@@ -15,6 +18,7 @@
     font-src 'self' data: https://fonts.gstatic.com;
     connect-src 'self' https://*.wikipedia.org https://*.googleapis.com https://*.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://huggingface.co https://*.huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
     worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com;
+    manifest-src 'self';
     frame-src 'self' https://accounts.google.com https://*.firebaseapp.com;
     img-src 'self' data: blob: https:;
     media-src 'self' data: blob:;

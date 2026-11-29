@@ -22,7 +22,7 @@ type Line = { text: string; state: 'ok' | 'skip' | 'fail' | 'work' }
 const PAUSE_MS = 12000 // between lessons, to stay well under the AI limits
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export default function PrepareLessons() {
+export default function PrepareLessons({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate()
   const admin = useIsAdmin()
   const [year, setYear] = useState<string>('7ano')
@@ -87,10 +87,10 @@ export default function PrepareLessons() {
   })
 
   return (
-    <Box sx={{ minHeight: '100dvh', bgcolor: cv.bg, color: cv.text, textAlign: 'left' }}>
-      <Box sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 3 }, py: 4 }}>
-        <Box component="button" onClick={() => navigate('/dashboard')} sx={{ ...chip(false), mb: 2 }}>← Voltar</Box>
-        <Typography component="h1" sx={{ fontFamily: cv.display, fontSize: 28, fontWeight: 700, letterSpacing: '-0.03em' }}>Preparar aulas</Typography>
+    <Box sx={embedded ? { color: cv.text, textAlign: 'left' } : { minHeight: '100dvh', bgcolor: cv.bg, color: cv.text, textAlign: 'left' }}>
+      <Box sx={embedded ? {} : { maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 3 }, py: 4 }}>
+        {!embedded && <Box component="button" onClick={() => navigate('/dashboard')} sx={{ ...chip(false), mb: 2 }}>← Voltar</Box>}
+        {!embedded && <Typography component="h1" sx={{ fontFamily: cv.display, fontSize: 28, fontWeight: 700, letterSpacing: '-0.03em' }}>Preparar aulas</Typography>}
         <Typography sx={{ color: cv.muted, mt: 0.5, fontSize: 14.5, lineHeight: 1.5 }}>
           Cria e partilha as primeiras aulas (explicação, exercícios e desenhos) antes de os alunos as abrirem, para lhes aparecerem instantaneamente. Vai devagar para não esgotar a IA; podes parar e continuar quando quiseres.
         </Typography>

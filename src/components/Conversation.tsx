@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { Box, Typography, IconButton, CircularProgress, Dialog, Portal } from '@mui/material'
 import {
   ArrowBack, SendRounded, AttachFileRounded, MicRounded, DeleteOutlineRounded, CallRounded, VideocamRounded,
-  PlayArrowRounded, PauseRounded, BlockRounded, SchoolRounded, EditRounded, ContentCopyRounded, MoreHorizRounded, CheckRounded, InsertDriveFileRounded, DownloadRounded, CallMadeRounded, CallReceivedRounded, PhoneMissedRounded, Close,
+  PlayArrowRounded, PauseRounded, BlockRounded, SchoolRounded, EditRounded, ContentCopyRounded, MoreHorizRounded, CheckRounded, InsertDriveFileRounded, DownloadRounded, CallMadeRounded, CallReceivedRounded, PhoneMissedRounded, Close, FlagOutlined,
 } from '@mui/icons-material'
 import { ChatMessage, ChatSummary, PublicProfile, GroupInfo, ThreadRef, isOnline, markRead, receiptOf, seenBy, editMessage, deleteMessage, sendToThread, subscribeMessages, loadFile, pingTyping, stopTyping, MAX_FILE_BYTES } from '../services/social'
 import { FriendView } from '../services/useSocial'
@@ -15,6 +15,7 @@ import { SeenLine } from './Receipt'
 import { yearLabel } from '../data/ptCurriculum'
 import { soundManager } from '../utils/soundEffects'
 import { cv } from '../theme'
+import { reportChatMessage, CHAT_REPORT_REASONS, ChatReportReason, useBanned } from '../services/moderation'
 
 // One conversation: header with call buttons, messages grouped by person and
 // day (text, photos, files, voice messages, calls), "a escrever…", and the
@@ -92,6 +93,19 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<ChatMessage | null>(null)
+  // Reporting someone else's message to the administrator; and whether my own account is blocked.
+  const [reporting, setReporting] = useState<ChatMessage | null>(null)
+  const [reported, setReported] = useState(false)
+  const banned = useBanned()
+  const sendReport = async (reason: ChatReportReason) => {
+    if (!reporting) return
+    const m = reporting
+    setReporting(null)
+    await reportChatMessage({ about: m.from, aboutName: memberOf(m.from).name, text: m.deleted ? '' : m.text || `(${m.kind || 'mensagem'})`, reason, thread: thread.isGroup ? `group:${thread.group?.id || ''}` : 'dm' }).catch(() => { /* offline */ })
+    soundManager.playClick()
+    setReported(true)
+    setTimeout(() => setReported(false), 2600)
+  }
   const scroller = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -310,6 +324,7 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
                       {(!m.kind || m.kind === 'text') && <IconButton title="Copiar" aria-label="Copiar" onClick={() => { navigator.clipboard?.writeText(m.text); setMenuFor(null); soundManager.playClick() }} sx={actBtn}><ContentCopyRounded sx={{ fontSize: 15 }} /></IconButton>}
                       {mine && (!m.kind || m.kind === 'text') && <IconButton title="Editar" aria-label="Editar" onClick={() => { setEditing({ id: m.id, text: m.text }); setMenuFor(null) }} sx={actBtn}><EditRounded sx={{ fontSize: 15 }} /></IconButton>}
                       {mine && <IconButton title="Apagar" aria-label="Apagar" onClick={() => { setConfirmDelete(m); setMenuFor(null) }} sx={{ ...actBtn, '&:hover': { color: cv.coral, bgcolor: 'rgba(255,159,136,.1)' } }}><DeleteOutlineRounded sx={{ fontSize: 16 }} /></IconButton>}
+                      {!mine && <IconButton title="Reportar" aria-label="Reportar mensagem" onClick={() => { setReporting(m); setMenuFor(null) }} sx={{ ...actBtn, '&:hover': { color: cv.coral, bgcolor: 'rgba(255,159,136,.1)' } }}><FlagOutlined sx={{ fontSize: 15 }} /></IconButton>}
                       {mobile && <IconButton aria-label="Fechar" onClick={() => setMenuFor(null)} sx={actBtn}><MoreHorizRounded sx={{ fontSize: 16 }} /></IconButton>}
                     </Box>
                   )}
@@ -428,6 +443,7 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
             )}
           </Box>
         )}
+        {banned && <Typography sx={{ fontSize: 12.5, color: cv.coral, mt: 0.75, px: 0.5 }}>A tua conta foi bloqueada no chat pela equipa do Mivvi, por isso não podes enviar mensagens.</Typography>}
         {!mobile && <Typography sx={{ fontSize: 11.5, color: cv.faint, mt: 0.75, px: 0.5 }}><b>Enter</b> para enviar · <b>Shift + Enter</b> nova linha · fotos e ficheiros até {fmtSize(MAX_FILE_BYTES)}</Typography>}
       </Box>
 
@@ -439,6 +455,22 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
           <Box component="button" onClick={doDelete} sx={{ flex: 1, height: 42, border: 0, borderRadius: 999, bgcolor: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(255,159,136,.4)', color: cv.coral, font: 'inherit', fontSize: 14.5, fontWeight: 600, cursor: 'pointer' }}>Apagar</Box>
         </Box>
       </Dialog>
+
+      <Dialog open={!!reporting} onClose={() => setReporting(null)} maxWidth="xs" fullWidth PaperProps={{ sx: { bgcolor: '#1f1f1f', borderRadius: '22px', m: 2, p: 2.5, color: cv.text } }}>
+        <Typography sx={{ fontFamily: cv.display, fontSize: 18, fontWeight: 700 }}>Reportar mensagem</Typography>
+        <Typography sx={{ fontSize: 14, color: cv.muted, mt: 0.75, lineHeight: 1.5 }}>Vai para a equipa do Mivvi rever. {reporting ? memberOf(reporting.from).name : ''} não fica a saber que foste tu.</Typography>
+        <Box sx={{ display: 'grid', gap: 0.75, mt: 2 }}>
+          {CHAT_REPORT_REASONS.map(([id, label]) => (
+            <Box key={id} component="button" onClick={() => sendReport(id)} sx={{ height: 44, border: 0, borderRadius: '14px', bgcolor: cv.surface, color: cv.text, font: 'inherit', fontSize: 14.5, textAlign: 'left', px: 2, cursor: 'pointer', '&:hover': { bgcolor: '#3a3a3a' } }}>{label}</Box>
+          ))}
+          <Box component="button" onClick={() => setReporting(null)} sx={{ height: 42, border: 0, borderRadius: 999, bgcolor: 'transparent', color: cv.muted, font: 'inherit', fontSize: 14, cursor: 'pointer', mt: 0.5 }}>Cancelar</Box>
+        </Box>
+      </Dialog>
+      {reported && (
+        <Box sx={{ position: 'fixed', left: '50%', top: 72, transform: 'translateX(-50%)', zIndex: 1500, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+          <CheckRounded sx={{ fontSize: 16, color: cv.green }} />Obrigado. Vamos rever esta mensagem.
+        </Box>
+      )}
 
       <Dialog open={!!viewer} onClose={() => setViewer(null)} maxWidth="lg" PaperProps={{ sx: { bgcolor: 'transparent', border: 0, boxShadow: 'none', m: 1 } }}>
         {viewer && <Box component="img" src={viewer} alt="" onClick={() => setViewer(null)} sx={{ maxWidth: '94vw', maxHeight: '88vh', borderRadius: '14px', display: 'block' }} />}
