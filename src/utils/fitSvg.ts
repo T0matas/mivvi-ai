@@ -26,6 +26,26 @@ export function fitSvg(svg: string): string {
     live.setAttribute('height', '300')
     host.appendChild(live)
     document.body.appendChild(host)
+
+    // Text clean-up — the most common AI-drawing bug is text on top of text.
+    // Long captions go (the lesson already says it), and when two labels
+    // overlap the later one goes. Same order in the copy we measure and the
+    // original we keep, so we remove by position.
+    const liveTexts = [...live.querySelectorAll('text')]
+    const keptTexts = [...root.querySelectorAll('text')]
+    const boxes: DOMRect[] = []
+    liveTexts.forEach((t, i) => {
+      const words = (t.textContent || '').trim()
+      const r = t.getBoundingClientRect()
+      const overlaps = boxes.some((o) => {
+        const w = Math.min(r.right, o.right) - Math.max(r.left, o.left)
+        const h = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top)
+        return w > 0 && h > 0 && w * h > 0.12 * Math.min(r.width * r.height, o.width * o.height)
+      })
+      if (!words || words.length > 26 || overlaps) { t.remove(); keptTexts[i]?.remove() }
+      else boxes.push(r)
+    })
+
     const b = live.getBBox()
     host.remove()
     if (b.width > 4 && b.height > 4) {

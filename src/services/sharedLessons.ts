@@ -72,8 +72,8 @@ export function saveSharedLesson(req: LessonRequest, theory: LessonTheory, exerc
 // lesson (lessonArt/{key}), because they're made after the lesson, while the
 // first student reads it.
 
-/** "a3": drawings in the app's style, checked and framed; older ones are drawn again. */
-const artKey = (req: LessonRequest) => { const k = lessonKey(req); return k ? `${k}_a3` : null }
+/** "a4": refined drawings in the app's style, checked and framed; older ones are drawn again. */
+const artKey = (req: LessonRequest) => { const k = lessonKey(req); return k ? `${k}_a4` : null }
 
 export async function getLessonArt(req: LessonRequest): Promise<(string | null)[] | null> {
   const key = artKey(req)

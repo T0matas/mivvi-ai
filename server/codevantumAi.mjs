@@ -303,13 +303,15 @@ Format:
 What to draw:
 - ONE clear main subject that SHOWS the idea of this part (an object, a small scene or a cut-away view), centred, plus at most 2 small supporting elements. Specific to the subject and topic, so a student recognises what is taught.
 - Draw it the way a good illustrator would: real proportions and physically correct (a pendulum's string goes from its pivot to the middle of its bob; a wave is one smooth repeating curve; parts of a machine touch where they connect). Prefer drawing the real thing (a clock pendulum, a guitar string, a boat) over abstract lines and arrows.
-The Mivvi style (follow it strictly):
-- Flat shapes only, generously rounded corners (rx 10-24) and round line caps. No outlines/strokes around shapes (a thin line only for details), no black, no drop shadows, no gradients except at most one very subtle one.
-- Palette, nothing else: the main colour ACCENT (given below) and its lighter/darker versions; companion pastels #a9c8f5 (blue), #c9b8ff (lilac), #ff9fbb (pink), #ffdb7c (yellow), #c0eadb (mint), #ff9f88 (coral), #e8c9a6 (sand), #b7e4a1 (green); off-white #f4f4f5 for highlights; dark greys #2f2f2f/#3a3a3a ONLY for small details and bases, never for the main objects. The main objects are always in bright pastel colours (ACCENT and companions) so they glow on the dark card. Use at most 4 colours plus the greys.
-- Shading: one flat lighter or darker tone of the same colour on one side, never more. Under each object, a flat ellipse in #2a2a2a as its ground.
-- Simple and calm: few big shapes, little detail, lots of breathing room, like icons drawn larger — the kind of illustration you'd find in a modern minimal app, not a cartoon or a textbook print.
+The Mivvi style (follow it strictly) — refined, NOT cartoonish:
+- Think of the illustrations in a premium modern app or a well-designed textbook infographic: precise geometry, real proportions, clean thin details, calm and elegant. It must not look like a children's drawing or clip-art.
+- Shapes: crisp and precise, small corner radii (rx 4-10), thin detail lines (stroke-width 1-2, round caps). No chunky outlines, no exaggerated round "cute" shapes, no oversized objects — the main subject takes about half of the space.
+- Colour: muted, sophisticated versions of the palette (the ACCENT and companions below, slightly desaturated), each object with at most ONE subtle linear gradient (two close tones of the same colour) for depth. Off-white #e9e9ec for highlights; dark greys #2a2a2a/#333/#3f3f46 only for small details and bases. Palette: ACCENT; #a9c8f5, #c9b8ff, #ff9fbb, #ffdb7c, #c0eadb, #ff9f88, #e8c9a6, #b7e4a1. At most 3 colours plus the greys.
+- Depth: subtle — a thin darker edge or a gentle gradient. NO ground shadows/ellipses under objects, no glow, no blur.
+- Composition: one clear subject, carefully aligned (shared baselines, equal spacing), with breathing room — but COMPLETE: it has all the parts that make it recognisable and explain the idea (e.g. a pendulum = a stand with its pivot, the string, the bob, the dashed arc of its swing and its two extreme positions faded; an argument = a claim card supported by evidence cards). Clean is not empty: aim for 15-40 shapes.
 - No faces on objects. Don't stack two similar shapes on top of each other, and don't let lines cross objects by accident.
 - Before answering, check your drawing: every shape stays fully inside x 60-580 and y 30-270 (nothing cut by the edges), lines connect exactly where they should, nothing floats without reason, and it looks deliberate and finished — not like a random AI drawing.
+- Text is where AI drawings break: labels must never overlap each other, a shape or a line; any text inside a card fits inside it with padding; no sentences or captions under the drawing. Prefer drawn lines (like text lines in a document) over real words.
 - At most 2 tiny labels (max 2 words, font-family sans-serif, fill #a1a1aa, font-size 14) only if they really help.
 Reply ONLY with the SVG code.`,
     user: `Subject: ${clean(ctx.subject, 80)} (${clean(ctx.schoolYear, 60)}).
@@ -678,7 +680,7 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
         if (reply && fixer) {
           const fix = await callProvider(fixer, { timeoutMs: 12000, extra: [
             { role: 'assistant', content: reply },
-            { role: 'user', content: 'Review this drawing as a strict art director and return a corrected version. Remove any shape that has no clear meaning (random blobs, stray lines, floating bits). Fix anything cut by the edges, wrong proportions, parts that should connect but do not, and accidental overlaps. Make it look deliberate, natural and finished in the Mivvi style, simpler rather than busier. Keep the same idea. Reply ONLY with the SVG code.' },
+            { role: 'user', content: 'Review this drawing as a strict art director and return a corrected version. Remove any shape that has no clear meaning (random blobs, stray lines, floating bits). Fix anything cut by the edges, wrong proportions, parts that should connect but do not, and accidental overlaps. Make it look deliberate, natural and finished in the Mivvi style. Keep the same idea and keep every part that explains it — if the subject is incomplete or too bare to understand, add the missing parts. Reply ONLY with the SVG code.' },
           ] });
           if (fix.ok) {
             const fixed = cleanSvg((await fix.json().catch(() => ({}))).choices?.[0]?.message?.content || '');
