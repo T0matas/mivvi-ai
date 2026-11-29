@@ -276,7 +276,7 @@ Return:
         {"kind": "compare", "title": "...", "items": [{"label": "option name", "text": "its features, max 80 chars"}]}   (2-3 things side by side)
         {"kind": "layers", "title": "...", "items": [{"label": "top layer", "text": "..."}]}   (a structure from top to bottom, 3-5 items)
         {"kind": "cycle", "title": "...", "items": [{"label": "...", "text": "..."}]}   (a cycle that repeats, 3-5 items)
-      "image": "2 or 3 exact titles of existing Wikipedia articles, separated by \" | \", whose main PHOTO shows something this section actually talks about: a named person, place, building, event, artwork, object, device, animal or plant from the text, most specific first. E.g. for a section on the Descobrimentos: \"Torre de Belém | Caravela | Padrão dos Descobrimentos\"; for saving files: \"Disco rígido | Pen drive\". Use the exact title of the article with the RIGHT meaning (\"Caravela\" is the ship; \"Caravela-portuguesa\" is a jellyfish). Never generic or abstract words (Jornal, Internet, Pergunta, Reflexão, Pensamento, Conceito) and never maps, flags, logos or charts",
+        {"kind": "stack", "title": "...", "items": [{"label": "BOTTOM level first, max 18 chars", "text": "what is on this level, max 30 chars"}]}   (something built or organised in levels, drawn as 3D layers — e.g. floors of a building, layers of the Earth, levels of a food chain; 2-4 items)
       "example": "one concrete worked example",
       "minutes": 2
     }
@@ -284,11 +284,32 @@ Return:
   "keyPoints": ["4 to 6 short sentences to remember (max 90 characters each)"],
   "think": "one short question that makes the student reflect (no answer)"
 }
-Use 3 or 4 sections that build on each other. Give a "diagram" to at least two sections and an "image" to EVERY section (real article titles with a photo of something named in that section — the picture must clearly match what the section explains). Keep sentences short: the student reads on a phone. No HTML. You may use **bold** for a key word.`,
+Use 3 or 4 sections that build on each other. Give a "diagram" to 2 or 3 sections where a scheme helps (every section also gets its own drawing, made separately). Keep sentences short: the student reads on a phone. No HTML. You may use **bold** for a key word.`,
     };
   },
 
   // Is a typed answer right even though it is not written exactly like the expected one?
+  // A drawing for one part of a lesson, as SVG (shown as an image, so it can't run code).
+  illustration: (ctx) => ({
+    model: CODEVANTUM_MODELS.fast,
+    prefer: 'gemini', // Gemini draws much better than the gpt-oss models
+    maxTokens: 7000,
+    temperature: 0.7,
+    raw: true,
+    system: `You are the illustrator of a school app with a dark interface (cards are #1c1c1c). Draw ONE flat vector illustration for one part of a lesson, as a single SVG.
+Rules:
+- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"> with no width/height attributes. No <script>, no <image>, no <foreignObject>, no links, no external fonts or files, no CSS animations.
+- Draw concrete things that SHOW the idea of this part: objects, a small scene, a cut-away view, a simple process with drawn objects. Make it specific to the subject and topic — a student should recognise what is being taught.
+- Style: friendly flat illustration like modern edtech apps; rounded shapes; 2-3 tones per colour for soft shading; a soft shadow under objects; transparent background (the card is already dark). Use the accent colour plus warm complementary tones; keep good contrast on a dark background.
+- Avoid words: at most 3 very short labels (max 2 words each) only if they really help; numbers and symbols drawn on objects are fine.
+- Never draw emoji-style faces on everything; keep it like an illustration in a good textbook.
+Reply ONLY with the SVG code.`,
+    user: `Subject: ${clean(ctx.subject, 80)} (${clean(ctx.schoolYear, 60)}).
+Lesson: ${clean(ctx.lesson, 100)}.
+This part: "${clean(ctx.heading, 80)}" — ${clean(ctx.body, 500)}
+Accent colour: ${/^#[0-9a-f]{6}$/i.test(ctx.color || '') ? ctx.color : '#a9c8f5'}.`,
+  }),
+
   grade: (ctx) => ({
     model: CODEVANTUM_MODELS.fast,
     maxTokens: 300,
@@ -393,6 +414,26 @@ async function identify(req, fetchImpl) {
   if (!token) return { ip, uid: null, invalid: false };
   const uid = await verifyFirebaseToken(token, { fetchImpl });
   return { ip, uid, invalid: !uid };
+}
+
+/**
+ * Keeps only a drawing: the <svg> element, without scripts, event handlers,
+ * links, embedded images/HTML or external references. (It's also shown in an
+ * <img>, where browsers never run scripts — this is a second safety net.)
+ */
+export function cleanSvg(text) {
+  let svg = (String(text).match(/<svg[\s\S]*<\/svg>/i) || [''])[0];
+  if (!svg || svg.length > 60000) return '';
+  svg = svg
+    .replace(/<(script|foreignObject|iframe|object|embed|style)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<\/?(script|foreignObject|image|iframe|object|embed|style|a)\b[^>]*>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/\s(xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, '')
+    .replace(/url\(\s*['"]?(?!#)[^)]*\)/gi, 'none')
+    .replace(/javascript:/gi, '');
+  if (!/^<svg[^>]*viewBox=/i.test(svg)) svg = svg.replace(/^<svg/i, '<svg viewBox="0 0 640 300"');
+  if (!/xmlns=/.test(svg.slice(0, 300))) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  return svg;
 }
 
 function readJson(req) {
@@ -556,7 +597,14 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
       }
       let upstream
       let wait = 0
-      for (let round = 0; round < 3; round++) {
+      if (prompt.prefer === 'gemini') {
+        for (const p of backups.filter((b) => b.name.startsWith('gemini'))) {
+          const r = await callProvider(p)
+          console.warn('[codevantum-ai] preferred', p.name, '->', r.status)
+          if (r.ok) { upstream = r; break }
+        }
+      }
+      for (let round = 0; round < 3 && !upstream?.ok; round++) {
         // Models on a long pause are skipped, unless every model is paused (then try them anyway).
         const now = chain.filter(usable)
         for (const m of now.length ? now : chain) {
@@ -610,7 +658,8 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
       }
 
       const data = await upstream.json();
-      const reply = data.choices?.[0]?.message?.content || '';
+      let reply = data.choices?.[0]?.message?.content || '';
+      if (mode === 'illustration') reply = cleanSvg(reply);
       if (!reply) return sendJson(res, 502, { error: 'A IA devolveu uma resposta vazia.' });
       return sendJson(res, 200, { reply, model });
     } catch (error) {

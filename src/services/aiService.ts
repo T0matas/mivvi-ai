@@ -171,7 +171,7 @@ export async function generateTheory(req: LessonRequest): Promise<LessonTheory |
             body: str(s?.body, 900),
             points: (Array.isArray(s?.points) ? s.points : []).map((p: any) => str(p, 140)).filter(Boolean).slice(0, 5),
             terms: (Array.isArray(s?.terms) ? s.terms : []).map((t: any) => ({ term: str(t?.term, 40), meaning: str(t?.meaning, 140) })).filter((t: any) => t.term && t.meaning).slice(0, 4),
-            diagram: ['steps', 'compare', 'layers', 'cycle'].includes(s?.diagram?.kind) && items.length >= 2 ? { kind: s.diagram.kind, title: str(s.diagram.title, 60) || undefined, items } : undefined,
+            diagram: ['steps', 'compare', 'layers', 'cycle', 'stack', 'groups'].includes(s?.diagram?.kind) && items.length >= 2 ? { kind: s.diagram.kind, title: str(s.diagram.title, 60) || undefined, items } : undefined,
             // The Wikipedia titles the AI suggested (tried in order).
             image: str(s?.image, 200) || undefined,
             example: str(s?.example, 400) || undefined,
@@ -196,6 +196,19 @@ export async function generateTheory(req: LessonRequest): Promise<LessonTheory |
     }
   }
   return null;
+}
+
+/**
+ * A drawing (SVG) for one part of a lesson, made by the AI in the app's style.
+ * Returns null when it couldn't be drawn (the part then simply has no drawing).
+ */
+export async function illustrateSection(p: { subject: string; schoolYear: string; lesson: string; heading: string; body: string; color: string }): Promise<string | null> {
+  try {
+    const svg = (await askKodu({ mode: 'illustration', context: { ...p, subject: subjectName(p.subject), schoolYear: getSchoolYearDescription(p.schoolYear), body: p.body.replace(/\*\*/g, '') } })).trim()
+    return /^<svg[\s\S]*<\/svg>$/i.test(svg) && svg.length > 300 ? svg : null
+  } catch {
+    return null
+  }
 }
 
 /** The 10 exercises of a lesson, tied to its explanation when there is one. Throws when the AI can't write them. */

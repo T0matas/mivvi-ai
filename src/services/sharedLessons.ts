@@ -29,7 +29,8 @@ export function lessonKey(req: LessonRequest): string | null {
   const n = req.lessonId % 100
   if (req.lessonId >= 99990 || !n) return null
   const topic = getCachedPlan(req.subject, req.schoolYear, req.course)?.[n - 1]?.title || ''
-  return clean(`v1_${req.subject}_${req.schoolYear}_${req.course || '-'}_${req.language}_${req.difficulty || 'medium'}_L${n}_${hash(topic)}`)
+  // v2: lessons illustrated with drawings (v1 had photos), so older shared ones are made again.
+  return clean(`v2_${req.subject}_${req.schoolYear}_${req.course || '-'}_${req.language}_${req.difficulty || 'medium'}_L${n}_${hash(topic)}`)
 }
 
 export const questionId = (ex: Exercise) => hash(`${ex.question}|${ex.correctAnswer}`)
@@ -64,6 +65,30 @@ export function saveSharedLesson(req: LessonRequest, theory: LessonTheory, exerc
     lessonNumber: req.lessonId % 100, createdAt: Date.now(), by: uid,
   }))
   setDoc(doc(db, 'lessons', key), data).catch(() => { /* someone saved it first, or offline */ })
+}
+
+// ── Drawings ────────────────────────────────────────────────────────────────
+// The lesson's drawings (one SVG per part, or null) are saved apart from the
+// lesson (lessonArt/{key}), because they're made after the lesson, while the
+// first student reads it.
+
+export async function getLessonArt(req: LessonRequest): Promise<(string | null)[] | null> {
+  const key = lessonKey(req)
+  if (!key) return null
+  try {
+    const snap = await getDoc(doc(db, 'lessonArt', key))
+    const art = snap.exists() ? (snap.data().art as (string | null)[]) : null
+    return Array.isArray(art) && art.some(Boolean) ? art : null
+  } catch {
+    return null
+  }
+}
+
+export function saveLessonArt(req: LessonRequest, art: (string | null)[]) {
+  const key = lessonKey(req)
+  const uid = auth.currentUser?.uid
+  if (!key || !uid || !art.some(Boolean)) return
+  setDoc(doc(db, 'lessonArt', key), { art: art.map((a) => a || null), by: uid, createdAt: Date.now() }).catch(() => { /* already saved */ })
 }
 
 // ── Reports ─────────────────────────────────────────────────────────────────

@@ -145,9 +145,10 @@ export interface LibraryItem {
 }
 
 export interface TheoryDiagram {
-  kind: 'steps' | 'compare' | 'layers' | 'cycle'
+  /** stack: 3D layers built bottom-up, each pointing to its group of icons; groups: circles of icons (sorting into categories). */
+  kind: 'steps' | 'compare' | 'layers' | 'cycle' | 'stack' | 'groups'
   title?: string
-  items: { label: string; text?: string }[]
+  items: { label: string; text?: string; icons?: string[] }[]
 }
 
 export interface TheorySection {
@@ -158,6 +159,8 @@ export interface TheorySection {
   diagram?: TheoryDiagram
   /** A Wikipedia article whose main picture illustrates the section. */
   image?: string
+  /** The part's drawing (SVG made by the AI), kept with lessons saved in the Library. */
+  illustration?: string
   example?: string
   minutes?: number
 }

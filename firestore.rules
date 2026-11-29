@@ -73,6 +73,15 @@ service cloud.firestore {
         && request.resource.data.exercises.size() <= 15;
     }
 
+    // A shared lesson's drawings (one SVG per part): saved once by a signed-in student, read by everyone.
+    match /lessonArt/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.by == me()
+        && request.resource.data.art is list
+        && request.resource.data.art.size() <= 6;
+    }
+
     // Reported questions: one report per student per question (the id ends with their uid); anyone can count them.
     match /reports/{id} {
       allow read: if true;

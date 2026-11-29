@@ -4,7 +4,8 @@ import { Box, Typography, IconButton, CircularProgress, useMediaQuery, Menu, Men
 import { Close, Check, VolumeUp, Replay, ArrowForward, AutoStoriesOutlined, LightbulbOutlined, FlagOutlined } from '@mui/icons-material'
 
 import { Exercise, AIResponse, UserProfile, LessonTheory } from '../types'
-import { generateTheory, generateLessonExercises, getAIFeedback, checkTypedAnswer, normalizeAnswer, LessonRequest } from '../services/aiService'
+import { generateTheory, generateLessonExercises, getAIFeedback, checkTypedAnswer, normalizeAnswer, LessonRequest, illustrateSection } from '../services/aiService'
+import { auth } from '../firebase'
 import Mascot from './Mascot'
 import { soundManager } from '../utils/soundEffects'
 import ExitConfirmDialog from './ExitConfirmDialog'
@@ -20,7 +21,7 @@ import { subjectName, subjectColor } from '../data/ptCurriculum'
 import StepDots from './StepDots'
 import MivviLoader from './MivviLoader'
 import LessonAIPanel, { PANEL_WIDTH } from './LessonAIPanel'
-import { getSharedLesson, saveSharedLesson, lessonKey, reportQuestion, withoutReported, REPORT_REASONS, ReportReason } from '../services/sharedLessons'
+import { getSharedLesson, saveSharedLesson, lessonKey, reportQuestion, withoutReported, REPORT_REASONS, ReportReason, getLessonArt, saveLessonArt } from '../services/sharedLessons'
 import { addMistake, recordReview, dueToday, dropFromReview, REVIEW_LESSON_ID } from '../services/review'
 
 // A lesson is a class + exercises. First the "aula": Mivvi explains the topic
@@ -122,6 +123,29 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const answer = hasOptions ? selectedOption : userAnswer
 
   // ── Loading: the class first, then the exercises built from it ──────────────
+  // ── Drawings ────────────────────────────────────────────────────────────────
+  // One drawing per part of the class, made by the AI on the loading screen, so
+  // the class opens with them ready. Already drawn for this lesson → shared from
+  // Firestore (instant). Otherwise a signed-in student's app draws them all at
+  // once and shares them for everyone else.
+  const [art, setArt] = useState<(string | null | undefined)[] | undefined>(undefined)
+  const [drawingNow, setDrawingNow] = useState(false)
+  const drawingsFor = async (t: LessonTheory): Promise<(string | null)[]> => {
+    if (t.sections.some((s) => s.illustration)) return t.sections.map((s) => s.illustration || null)
+    const shared = await getLessonArt(request)
+    if (shared) return t.sections.map((_, i) => shared[i] || null)
+    if (!auth.currentUser) return t.sections.map(() => null)
+    setDrawingNow(true)
+    const drawn = await Promise.race([
+      Promise.all(t.sections.map((s) => illustrateSection({ subject, schoolYear: userProfile?.schoolYear || '1ano', lesson: t.title, heading: s.heading, body: s.body, color: subjectColor(subject) }))),
+      new Promise<null>((r) => setTimeout(() => r(null), 30000)), // never keep the student waiting more than 30 s
+    ])
+    setDrawingNow(false)
+    const out = drawn || t.sections.map(() => null)
+    saveLessonArt(request, out)
+    return out
+  }
+
   const loadExercises = useCallback(async (from: LessonTheory | null) => {
     setExState('loading')
     try {
@@ -161,6 +185,9 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       if (shared && shared.exercises.length >= 4) {
         clearInterval(timer)
         const list = [...shared.exercises].sort(() => Math.random() - 0.5)
+        const drawings = await drawingsFor(saved || shared.theory)
+        if (!alive.current) return
+        setArt(drawings)
         setTheory(saved || shared.theory)
         setExercises(list)
         setResults(list.map(() => null))
@@ -170,11 +197,15 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       }
       const t = isPractice ? null : saved || shared?.theory || await generateTheory(request)
       if (!alive.current) return
+      // The exercises start in the background while the drawings are made.
+      loadExercises(t)
+      const drawings = t ? await drawingsFor(t) : undefined
+      if (!alive.current) return
       clearInterval(timer)
       setTheory(t)
+      setArt(drawings)
       if (t) setPhase('theory')
       else setPhase('quiz')
-      loadExercises(t)
     })()
     return () => { alive.current = false; clearInterval(timer) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,7 +264,9 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     if (isReplay) xp = Math.round(xp / 4)
     if (score.correct >= score.total * 0.6) soundManager.playLevelUp()
     if (theory && !isPractice) {
-      saveToLibrary({ id: `${subject}_${lessonId}`, subject, lessonId, lessonNumber, title: theory.title, theory, correct: score.correct, total: score.total, date: Date.now() })
+      // The drawings go with the class into the Library.
+      const withArt = { ...theory, sections: theory.sections.map((s, i) => ({ ...s, illustration: art?.[i] || s.illustration })) }
+      saveToLibrary({ id: `${subject}_${lessonId}`, subject, lessonId, lessonNumber, title: theory.title, theory: withArt, correct: score.correct, total: score.total, date: Date.now() })
     }
     setRewardsData({ xp, correct: score.correct, total: score.total, gems: 0 })
     setShowRewards(true)
@@ -250,7 +283,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       handleFinishLesson()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, exercises.length, retryQueue.length, score, theory])
+  }, [index, exercises.length, retryQueue.length, score, theory, art])
 
   // "Reportar pergunta": hidden for this student now, saved so 2+ reports hide it for everyone.
   const [reportAnchor, setReportAnchor] = useState<HTMLElement | null>(null)
@@ -373,7 +406,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const page = { minHeight: '100dvh', bgcolor: cv.bg, color: cv.text, textAlign: 'left' as const, fontFamily: cv.font }
 
   if (phase === 'loading' || (phase === 'quiz' && exState === 'loading')) {
-    const steps = isPractice || phase === 'quiz' ? ['A escolher os temas', 'A escrever as perguntas', 'A rever as respostas'] : ['A abrir o programa do teu ano', 'A preparar a explicação', 'A escolher exemplos']
+    const steps = isPractice || phase === 'quiz' ? ['A escolher os temas', 'A escrever as perguntas', 'A rever as respostas'] : ['A abrir o programa do teu ano', 'A preparar a explicação', drawingNow ? 'A desenhar as ilustrações' : 'A escolher exemplos']
     return (
       <Box sx={{ ...page, display: 'grid', placeItems: 'center', px: 3 }}>
         <Box sx={{ width: '100%', maxWidth: 440, display: 'grid', justifyItems: 'center', textAlign: 'center', ...fadeUp() }}>
@@ -411,7 +444,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     return (
       <>
         <ExitConfirmDialog open={showExitDialog} language={lang} onConfirm={() => { setShowExitDialog(false); onBack(isTutorial) }} onCancel={() => setShowExitDialog(false)} outfit={currentOutfit} isTutorial={isTutorial} />
-        <LessonTheoryView theory={theory} subject={subject} lessonNumber={lessonNumber} ready={exState === 'ready'} failed={exState === 'failed'}
+        <LessonTheoryView art={art} theory={theory} subject={subject} lessonNumber={lessonNumber} ready={exState === 'ready'} failed={exState === 'failed'}
           onRetry={() => loadExercises(theory)} onStart={() => setPhase('quiz')} onClose={() => setShowExitDialog(true)} rightInset={inset} extra={aiButton} />
         {panel}
       </>
@@ -421,7 +454,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   if (phase === 'review' && theory) {
     return (
       <>
-        <LessonTheoryView mode="review" theory={theory} subject={subject} lessonNumber={lessonNumber} onStart={() => setPhase('quiz')} onClose={() => setPhase('quiz')} rightInset={inset} extra={aiButton} />
+        <LessonTheoryView mode="review" art={art} theory={theory} subject={subject} lessonNumber={lessonNumber} onStart={() => setPhase('quiz')} onClose={() => setPhase('quiz')} rightInset={inset} extra={aiButton} />
         {panel}
       </>
     )
