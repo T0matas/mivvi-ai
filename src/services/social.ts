@@ -260,24 +260,35 @@ const GROUP_COLORS = ['#a9c8f5', '#c0eadb', '#ffdb7c', '#ff9fbb', '#c9b8ff', '#f
 
 /** Creates a group with me as admin. */
 export async function createGroup(me: { uid: string; name: string }, name: string, people: { uid: string; name: string }[]) {
-  const members = [me.uid, ...people.map((p) => p.uid).filter((u) => u !== me.uid)]
+  // The rules check each person added is my friend, a few at a time: the first 8 go in now, the rest right after.
+  const others = people.filter((p) => p.uid !== me.uid)
+  const first = others.slice(0, 8)
+  const members = [me.uid, ...first.map((p) => p.uid)]
   const memberNames: Record<string, string> = { [me.uid]: me.name }
-  people.forEach((p) => { memberNames[p.uid] = p.name })
+  first.forEach((p) => { memberNames[p.uid] = p.name })
   const ref = doc(collection(db, 'groups'))
   await setDoc(ref, {
     name: name.trim().slice(0, 40), members, memberNames, admins: [me.uid], createdBy: me.uid, createdAt: serverTimestamp(),
     color: GROUP_COLORS[Math.floor(Math.random() * GROUP_COLORS.length)],
     lastText: `${me.name} criou o grupo`, lastFrom: me.uid, lastFromName: me.name, lastAt: serverTimestamp(), reads: { [me.uid]: serverTimestamp() },
   })
+  if (others.length > first.length) await addGroupMembers({ id: ref.id, members, memberNames } as GroupInfo, others.slice(first.length))
   return ref.id
 }
 
 export const renameGroup = (id: string, name: string) => updateDoc(doc(db, 'groups', id), { name: name.trim().slice(0, 40) })
 
+/** Adds friends to a group, at most 5 per write (the rules check each new member is a friend, added at the end of the list). */
 export async function addGroupMembers(g: GroupInfo, people: { uid: string; name: string }[]) {
+  let members = [...g.members]
   const memberNames = { ...g.memberNames }
-  people.forEach((p) => { memberNames[p.uid] = p.name })
-  await updateDoc(doc(db, 'groups', g.id), { members: [...new Set([...g.members, ...people.map((p) => p.uid)])], memberNames })
+  const fresh = people.filter((p) => !members.includes(p.uid))
+  for (let i = 0; i < fresh.length; i += 5) {
+    const chunk = fresh.slice(i, i + 5)
+    chunk.forEach((p) => { memberNames[p.uid] = p.name })
+    members = [...members, ...chunk.map((p) => p.uid)]
+    await updateDoc(doc(db, 'groups', g.id), { members, memberNames: { ...memberNames } })
+  }
 }
 
 export async function leaveGroup(g: GroupInfo, uid: string) {

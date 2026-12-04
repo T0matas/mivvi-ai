@@ -44,7 +44,7 @@ export default function Library({ userProfile }: { userProfile: UserProfile }) {
   })
 
   return (
-    <Box component="main" sx={{ maxWidth: 880, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text,
+    <Box component="div" sx={{ maxWidth: 880, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text,
       '@keyframes lbIn': { from: { opacity: 0, transform: 'translateY(10px)' } } }}>
       <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap', animation: 'lbIn .4s ease both' }}>
         <Box sx={{ flex: 1, minWidth: 200 }}>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { doc, getDoc, setDoc, arrayUnion } from 'firebase/firestore'
+import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { getMessaging, getToken, isSupported } from 'firebase/messaging'
 import { onAuthStateChanged } from 'firebase/auth'
 import { app, auth, db } from '../firebase'
@@ -26,7 +26,9 @@ export async function enableReminders(): Promise<boolean> {
   const reg = await navigator.serviceWorker.ready
   const token = await getToken(getMessaging(app), { vapidKey: VAPID, serviceWorkerRegistration: reg })
   if (!token) return false
-  await setDoc(doc(db, 'users', uid), { push: { enabled: true, tokens: arrayUnion(token), lastActive: Date.now() } }, { merge: true })
+  // Keeps this device's token plus the 9 most recent others (old devices are dropped; the rules allow at most 20).
+  const old: string[] = ((await getDoc(doc(db, 'users', uid))).data()?.push?.tokens || []).filter((t: unknown) => typeof t === 'string' && t !== token)
+  await setDoc(doc(db, 'users', uid), { push: { enabled: true, tokens: [...old.slice(-9), token], lastActive: Date.now() } }, { merge: true })
   localStorage.setItem(WANTED, '1')
   syncReviewDue()
   return true

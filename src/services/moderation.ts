@@ -17,10 +17,10 @@ export const CHAT_REPORT_REASONS: [ChatReportReason, string][] = [
   ['other', 'Outro motivo'],
 ]
 
-export async function reportChatMessage(p: { about: string; aboutName: string; text: string; reason: ChatReportReason; thread: string }) {
+export async function reportChatMessage(p: { about: string; aboutName: string; text: string; kind: string; path: string; reason: ChatReportReason; thread: string }) {
   const uid = auth.currentUser?.uid
   if (!uid || p.about === uid) return
-  await addDoc(collection(db, 'chatReports'), { ...p, text: p.text.slice(0, 2000), by: uid, at: Date.now() })
+  await addDoc(collection(db, 'chatReports'), { ...p, aboutName: p.aboutName.slice(0, 60), kind: p.kind.slice(0, 20), thread: p.thread.slice(0, 80), by: uid, at: Date.now() })
 }
 
 /** True when the signed-in account has been blocked from the chat. */

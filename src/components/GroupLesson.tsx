@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Box, Dialog, Typography, IconButton, CircularProgress } from '@mui/material'
 import { Close, Check, ArrowForward, VisibilityRounded, SchoolRounded, EmojiEventsRounded, VolumeUp } from '@mui/icons-material'
 import { Exercise, UserProfile } from '../types'
@@ -121,6 +121,9 @@ export default function GroupLesson({ gid, sid, me, members, onClose }: { gid: s
   // are checked like in a normal lesson: close enough counts, and when in doubt
   // the AI decides whether it means the same.
   const [checking, setChecking] = useState(false)
+  // The live question and reveal, read after a slow AI check (the host may have moved on meanwhile).
+  const live = useRef({ i, reveal })
+  live.current = { i, reveal }
   const answer = async (value: string) => {
     if (!q || reveal || mine?.answer === value || checking) return
     soundManager.playSelect()
@@ -129,6 +132,7 @@ export default function GroupLesson({ gid, sid, me, members, onClose }: { gid: s
       setChecking(true)
       correct = (await checkTypedAnswer(value, q as Exercise).catch(() => ({ correct: false }))).correct
       setChecking(false)
+      if (live.current.i !== i || live.current.reveal) return // too late: the answer was already shown
     } else correct = normalizeAnswer(value) === normalizeAnswer(q.correctAnswer)
     submitAnswer(gid, sid, me, i, value, correct).catch(() => { /* offline */ })
   }

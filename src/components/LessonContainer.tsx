@@ -22,7 +22,9 @@ export default function LessonContainer({ onComplete, onMistake, onBack, userPro
     }
 
     return (
+        // A new lesson always starts fresh (no score or answers from the previous one).
         <Lesson
+            key={lessonId}
             lessonId={lessonId}
             onComplete={onComplete}
             onMistake={onMistake}

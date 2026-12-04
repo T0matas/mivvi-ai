@@ -1,0 +1,7 @@
+# Mivvi
+
+> Mivvi é uma app de estudo para alunos portugueses: lições curtas passo a passo, exercícios, revisão espaçada e um tutor de IA, segundo o currículo português.
+
+## Páginas
+
+- [Início](https://mivviai.vercel.app/welcome): apresentação da app e entrada com conta Google.

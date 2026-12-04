@@ -171,7 +171,7 @@ function Moderation() {
       {reports.map((r) => (
         <Box key={r.id} sx={card}>
           <Typography sx={{ fontSize: 12.5, color: cv.muted }}><FlagRounded sx={{ fontSize: 14, color: cv.coral, verticalAlign: '-2px', mr: 0.5 }} />{REASONS[r.reason] || r.reason} · sobre <b style={{ color: '#fff' }}>{r.aboutName || r.about}</b> · {when(r.at)}</Typography>
-          {r.text && <Typography sx={{ mt: 1, p: 1.25, borderRadius: '12px', bgcolor: cv.bg, fontSize: 14 }}>“{r.text}”</Typography>}
+          {(r.text || (r.kind && r.kind !== 'text')) && <Typography sx={{ mt: 1, p: 1.25, borderRadius: '12px', bgcolor: cv.bg, fontSize: 14 }}>{r.text ? `“${r.text}”` : `(${r.kind})`}</Typography>}
           <Box sx={{ display: 'flex', gap: 0.75, mt: 1.5 }}>
             {banned.has(r.about)
               ? <Box component="button" onClick={() => unban(r.about)} sx={small}>Desbloquear</Box>

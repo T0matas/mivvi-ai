@@ -186,9 +186,11 @@ async function readPdf(url, fetchImpl) {
  * official document for it (the AI then plans from its own knowledge).
  * Returns { kind: 'ae' | 'prof', title, url?, text }.
  */
-export async function getCurriculum({ subject, year, course }, fetchImpl = globalThis.fetch) {
+export async function getCurriculum({ subject, year, course, modules }, fetchImpl = globalThis.fetch) {
   const n = Number(year) || 0;
-  const key = `${subject}|${n}|${course || ''}`;
+  // Professional courses: the modules the student follows (the year's mandatory ones plus the optional ones chosen).
+  const chosen = Array.isArray(modules) && modules.length ? modules.filter((m) => m && m.n) : null;
+  const key = `${subject}|${n}|${course || ''}|${chosen ? chosen.map((m) => m.n).join('.') : ''}`;
   if (cache.has(key)) return cache.get(key);
   const job = (async () => {
     if (n >= 10 && PROF_COURSES.has(course)) {
@@ -200,8 +202,11 @@ export async function getCurriculum({ subject, year, course }, fetchImpl = globa
         const mods = prog.modules;
         const part = Math.min(2, Math.max(0, n - 10));
         const size = Math.ceil(mods.length / 3);
-        const mine = mods.slice(part * size, part * size + size);
-        const list = (mine.length ? mine : mods).map((m) => `Módulo ${m.n} – ${m.title}: ${m.content}`).join('\n\n');
+        const third = mods.slice(part * size, part * size + size);
+        // The chosen ones, in order: the programme's text when it has the module, else just its title.
+        const picked = chosen ? chosen.map((c) => mods.find((m) => String(m.n) === String(c.n)) || (c.title ? { n: c.n, title: c.title, content: '' } : null)).filter(Boolean) : [];
+        const mine = picked.length ? picked : third;
+        const list = (mine.length ? mine : mods).map((m) => `Módulo ${m.n} – ${m.title}${m.content ? `: ${m.content}` : ''}`).join('\n\n');
         return { kind: 'prof', title: `Programa de ${prog.title} (cursos profissionais)`, text: list.slice(0, 14000), modules: mine.length ? mine.length : mods.length };
       }
       return { kind: 'prof', title: `Programa de ${prog.title} (cursos profissionais)`, text: (prog.text || '').slice(0, 14000) };

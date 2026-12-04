@@ -182,7 +182,13 @@ export const isSecondary = (y?: string | null) => yearNumber(y) >= 10
 export const yearLabel = (y?: string | null) => (yearNumber(y) ? `${yearNumber(y)}.º ano` : '')
 export const courseInfo = (id?: string | null) => COURSES.find((c) => c.id === id)
 
-export interface SubjectGroup { title: string; items: string[] }
+export interface SubjectGroup {
+    title: string
+    items: string[]
+    /** Secundário courses: 'required' subjects always count; 'pick' groups need exactly `pick` of them; 'optional' ones are free. */
+    mode?: 'required' | 'pick' | 'optional'
+    pick?: number
+}
 
 const LE = ['ingles', 'frances', 'espanhol', 'alemao']
 
@@ -227,10 +233,16 @@ export function subjectGroupsFor(year?: string | null, course?: string | null): 
                 : { core: ['desenho_a', 'gd_a', 'matematica_b', 'hca'], options: [] },
         }
         const sp = specific[c.id]
+        // Official matrix: the three-year subject is mandatory; in 10.º/11.º the student takes 2 of the two-year
+        // ones, and in 12.º 2 of the yearly options. One foreign language; EMRC is optional.
+        const [trienal, ...bienais] = sp.core
         return [
-            { title: 'Formação geral', items: general },
-            { title: 'Formação específica', items: sp.core },
-            ...(sp.options.length ? [{ title: 'Opções do 12.º ano', items: sp.options }] : []),
+            { title: 'Formação geral', items: general.filter((s) => !LE.includes(s) && s !== 'emrc'), mode: 'required' },
+            ...(twelfth ? [] : [{ title: 'Língua estrangeira', items: LE, mode: 'pick' as const, pick: 1 }]),
+            { title: 'Formação específica', items: [trienal], mode: 'required' },
+            ...(bienais.length ? [{ title: 'Disciplinas bienais', items: bienais, mode: 'pick' as const, pick: Math.min(2, bienais.length) }] : []),
+            ...(sp.options.length ? [{ title: 'Opções do 12.º ano', items: sp.options, mode: 'pick' as const, pick: 2 }] : []),
+            { title: 'Opcional', items: ['emrc'], mode: 'optional' },
         ]
     }
 
@@ -251,9 +263,10 @@ export function subjectGroupsFor(year?: string | null, course?: string | null): 
             sau: ['saude', 'comunicacao_relacao', 'higiene_seguranca'],
         }
         return [
-            { title: 'Sociocultural', items: ['portugues', 'ingles', 'area_integracao', 'tic', 'ed_fisica', 'cidadania'] },
-            { title: 'Científica', items: scientific[c.id] || ['matematica'] },
-            { title: 'Técnica', items: technical[c.id] || [] },
+            // Professional courses: every component of the course plan is mandatory (the choice is in the modules).
+            { title: 'Sociocultural', items: ['portugues', 'ingles', 'area_integracao', 'tic', 'ed_fisica', 'cidadania'], mode: 'required' },
+            { title: 'Científica', items: scientific[c.id] || ['matematica'], mode: 'required' },
+            { title: 'Técnica', items: technical[c.id] || [], mode: 'required' },
         ]
     }
 
@@ -263,8 +276,9 @@ export function subjectGroupsFor(year?: string | null, course?: string | null): 
         teat: ['interpretacao', 'voz', 'hca'],
     }
     return [
-        { title: 'Formação geral', items: twelfth ? ['portugues', 'ed_fisica', 'cidadania'] : ['portugues', 'ingles', 'filosofia', 'ed_fisica', 'cidadania'] },
-        { title: 'Formação científica e técnica artística', items: artistic[c.id] || [] },
+        { title: 'Formação geral', items: twelfth ? ['portugues', 'ed_fisica', 'cidadania'] : ['portugues', 'filosofia', 'ed_fisica', 'cidadania'], mode: 'required' },
+        ...(twelfth ? [] : [{ title: 'Língua estrangeira', items: LE, mode: 'pick' as const, pick: 1 }]),
+        { title: 'Formação científica e técnica artística', items: artistic[c.id] || [], mode: 'required' },
     ]
 }
 

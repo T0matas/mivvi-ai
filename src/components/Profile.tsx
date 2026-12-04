@@ -112,7 +112,7 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
     const field = { '& .MuiOutlinedInput-root': { color: cv.text } }
 
     return (
-        <Box component="main" sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text }}>
+        <Box component="div" sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text }}>
             {/* Identity: who, which year, level — one quiet card */}
             <Box sx={{ ...card, p: { xs: 2, sm: 2.5 }, ...rise(0) }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>

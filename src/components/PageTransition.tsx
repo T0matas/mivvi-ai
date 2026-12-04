@@ -12,7 +12,9 @@ const PageTransition = ({ children }: { children: ReactNode }) => {
             sx={{
                 width: '100%',
                 height: '100%',
-                animation: 'pageIn .32s cubic-bezier(.22,1,.36,1) both',
+                // "backwards": once it ends no transform is left on the page (a leftover one
+                // would make fixed screens inside, like the lesson, size to this box instead of the window).
+                animation: 'pageIn .32s cubic-bezier(.22,1,.36,1) backwards',
                 '@keyframes pageIn': {
                     from: { opacity: 0, transform: 'translateY(6px)' },
                     to: { opacity: 1, transform: 'none' },

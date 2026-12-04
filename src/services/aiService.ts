@@ -1,7 +1,6 @@
 import { Exercise, AIResponse, Subject, LessonTheory } from '../types';
 import { askKodu, streamKodu, KoduMessage } from './codevantumAI';
 import { subjectName, yearNumber, courseInfo, isMathSubject, isLanguageSubject } from '../data/ptCurriculum';
-import { fitSvg } from '../utils/fitSvg';
 import { getCachedPlan, fetchPlan } from './lessonPlan';
 
 // The AI is Kodu, the Codevantum tutor (Groq gpt-oss), reached through this
@@ -199,18 +198,6 @@ export async function generateTheory(req: LessonRequest): Promise<LessonTheory |
   return null;
 }
 
-/**
- * A drawing (SVG) for one part of a lesson, made by the AI in the app's style.
- * Returns null when it couldn't be drawn (the part then simply has no drawing).
- */
-export async function illustrateSection(p: { subject: string; schoolYear: string; lesson: string; heading: string; body: string; color: string }): Promise<string | null> {
-  try {
-    const svg = (await askKodu({ mode: 'illustration', context: { ...p, subject: subjectName(p.subject), schoolYear: getSchoolYearDescription(p.schoolYear), body: p.body.replace(/\*\*/g, '') } })).trim()
-    return /^<svg[\s\S]*<\/svg>$/i.test(svg) && svg.length > 300 ? fitSvg(svg) : null
-  } catch {
-    return null
-  }
-}
 
 /** The 10 exercises of a lesson, tied to its explanation when there is one. Throws when the AI can't write them. */
 export async function generateLessonExercises(req: LessonRequest, theory?: LessonTheory | null): Promise<Exercise[]> {

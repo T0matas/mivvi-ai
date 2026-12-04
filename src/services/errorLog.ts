@@ -4,14 +4,15 @@ import { auth, db } from '../firebase'
 // Errors that happen on students' devices are saved (errors/{id}) so the
 // administrator can see them in /admin → Erros. At most a few per visit and
 // never the same one twice, so it can't flood the database. No personal data:
-// only the message, where it happened and the browser.
+// only the message, where it happened and the browser. Only from signed-in
+// students (the rules refuse anonymous writes, so nobody can flood it).
 
 const MAX_PER_VISIT = 5
 const sent = new Set<string>()
 
 export function logError(message: string, stack?: string) {
   const msg = String(message || '').slice(0, 600)
-  if (!msg || sent.size >= MAX_PER_VISIT || sent.has(msg)) return
+  if (!msg || !auth.currentUser || sent.size >= MAX_PER_VISIT || sent.has(msg)) return
   // Noise from browser extensions and network blips isn't the app's fault.
   if (/ResizeObserver loop|Script error\.?$|chrome-extension:|moz-extension:|Load failed|Failed to fetch|NetworkError/i.test(msg + (stack || ''))) return
   sent.add(msg)
@@ -21,7 +22,7 @@ export function logError(message: string, stack?: string) {
     url: location.pathname.slice(0, 120),
     at: Date.now(),
     agent: navigator.userAgent.slice(0, 160),
-    uid: auth.currentUser?.uid || '',
+    uid: auth.currentUser.uid,
   }).catch(() => { /* offline: never mind */ })
 }
 

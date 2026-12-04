@@ -154,7 +154,7 @@ export default function LessonAIPanel({ open, onClose, mobile, context, contextL
               </Box>
             )}
             <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: '4px 6px 6px 14px' }}>
-              <Box component="textarea" ref={input} rows={1} value={text} placeholder="Escreve a tua dúvida…"
+              <Box component="textarea" ref={input} rows={1} value={text} aria-label="Pergunta ao Mivvi" placeholder="Escreve a tua dúvida…"
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setText(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text) } }}
                 sx={{ flex: 1, minWidth: 0, resize: 'none', border: 0, outline: 'none', bgcolor: 'transparent', color: cv.text, font: 'inherit', fontSize: 14.5, lineHeight: 1.45, py: '8px', maxHeight: 120, '&::placeholder': { color: cv.faint } }} />

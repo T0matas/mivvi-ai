@@ -12,12 +12,21 @@ self.addEventListener('push', (event) => {
     icon: '/pwa-192.png',
     badge: '/pwa-192.png',
     tag: 'mivvi-reminder',
+    renotify: true,
+    lang: 'pt-PT',
+    timestamp: Date.now(),
+    vibrate: [80, 40, 80],
+    actions: [
+      { action: 'study', title: 'Estudar agora' },
+      { action: 'later', title: 'Mais tarde' },
+    ],
     data: { url: (data.data && data.data.url) || n.click_action || '/dashboard' },
   }))
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  if (event.action === 'later') return
   const url = (event.notification.data && event.notification.data.url) || '/dashboard'
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
     for (const w of wins) { if ('focus' in w) { w.navigate(url); return w.focus() } }

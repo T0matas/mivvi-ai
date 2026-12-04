@@ -16,7 +16,7 @@ export const cv = {
   soft: 'rgba(255, 255, 255, 0.06)',
   text: '#ececec',
   muted: '#9b9b9b',
-  faint: '#6b6b6b',
+  faint: '#8a8a8a', // ≥4.5:1 on the dark backgrounds (readable small text)
   // Accents (Codevantum's pastel set, with blue in place of lavender)
   accent: '#60a5fa',
   accentStrong: '#3b82f6',

@@ -52,7 +52,14 @@ export function useSocial(uid?: string | null) {
   const others = useMemo(() => [...new Set(friendships.map((f) => f.users.find((u) => u !== uid)!).filter(Boolean))].sort(), [friendships, uid])
   const key = others.join(',')
   useEffect(() => {
-    const subs = others.map((o) => subscribeProfile(o, (p) => setProfiles((prev) => ({ ...prev, [o]: p }))))
+    // A friend's "still here" heartbeat (only lastSeen moving on by a minute or so) doesn't re-render everything.
+    const sameButHeartbeat = (a: PublicProfile | null | undefined, b: PublicProfile | null) => {
+      if (!a || !b) return false
+      const { lastSeen: la = 0, ...ra } = a
+      const { lastSeen: lb = 0, ...rb } = b
+      return JSON.stringify(ra) === JSON.stringify(rb) && lb - la < 90000
+    }
+    const subs = others.map((o) => subscribeProfile(o, (p) => setProfiles((prev) => (sameButHeartbeat(prev[o], p) ? prev : { ...prev, [o]: p }))))
     return () => subs.forEach((s) => s())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -63,9 +70,12 @@ export function useSocial(uid?: string | null) {
     return { friendship: f, uid: other, profile, name: profile?.name || (f.from === other ? f.fromName : f.toName) || 'Amigo' }
   }
 
-  const friends = friendships.filter((f) => f.status === 'accepted').map(view).sort((a, b) => a.name.localeCompare(b.name))
-  const incoming = friendships.filter((f) => f.status === 'pending' && f.to === uid).map(view)
-  const outgoing = friendships.filter((f) => f.status === 'pending' && f.from === uid).map(view)
+  const { friends, incoming, outgoing } = useMemo(() => ({
+    friends: friendships.filter((f) => f.status === 'accepted').map(view).sort((a, b) => a.name.localeCompare(b.name)),
+    incoming: friendships.filter((f) => f.status === 'pending' && f.to === uid).map(view),
+    outgoing: friendships.filter((f) => f.status === 'pending' && f.from === uid).map(view),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [friendships, profiles, uid])
   const unread = uid ? chats.filter((c) => isUnread(c, uid) && friends.some((f) => c.users.includes(f.uid))).length + groups.filter((g) => isUnread(g, uid)).length : 0
 
   return { friends, incoming, outgoing, chats, groups, unread, loaded, error }

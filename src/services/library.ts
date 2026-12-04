@@ -20,7 +20,12 @@ export function readLibrary(): LibraryItem[] {
 }
 
 function writeLibrary(list: LibraryItem[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 500))) } catch { /* storage full */ }
+  // The phone's storage is full: the oldest summaries go (they stay in the account) until the newest fit.
+  let keep = list.slice(0, 300)
+  while (keep.length) {
+    try { localStorage.setItem(KEY, JSON.stringify(keep)); break }
+    catch { keep = keep.slice(0, Math.floor(keep.length * 0.75)) }
+  }
   window.dispatchEvent(new Event(EVENT))
 }
 

@@ -1,15 +1,15 @@
 import { Fragment, ReactNode, useEffect, useRef, useState } from 'react'
 import { Box, Typography, IconButton, Popover, CircularProgress } from '@mui/material'
-import { Close, ArrowForward, ArrowBack, FormatListBulletedRounded, AutoStoriesRounded, CheckRounded, BrushRounded } from '@mui/icons-material'
+import { Close, ArrowForward, ArrowBack, FormatListBulletedRounded, AutoStoriesRounded, CheckRounded } from '@mui/icons-material'
 import { LessonTheory } from '../types'
 import Mascot from './Mascot'
 import { SubjectTile } from './SubjectDoodle'
 import { subjectColor, subjectName } from '../data/ptCurriculum'
 import { soundManager } from '../utils/soundEffects'
-import { Diagram, Points, Terms } from './TheoryBlocks'
+import { Diagram, TopicImage, Points, Terms } from './TheoryBlocks'
 import StepDots, { StepState } from './StepDots'
 import { cv } from '../theme'
-import { fitSvg } from '../utils/fitSvg'
+import { useUniqueImages } from '../services/wikiImage'
 import { MivviAlive } from './MivviLoader'
 
 // The "aula", step by step: Mivvi explains the topic one part per screen.
@@ -42,15 +42,13 @@ interface Props {
   mode?: 'lesson' | 'library' | 'review'
   /** Room on the right for the Mivvi panel (px). */
   rightInset?: number
-  /** Drawings per part while they're being made: string = ready, undefined = drawing, null = none. */
-  art?: (string | null | undefined)[]
   /** Extra control in the top bar (e.g. "Pergunta ao Mivvi"). */
   extra?: ReactNode
 }
 
 const KINDS = ['Conceito', 'Como funciona', 'Na prática', 'Vai mais longe', 'Extra']
 
-export default function LessonTheoryView({ theory, subject, lessonNumber, ready, failed, onStart, onRetry, onClose, mode = 'lesson', rightInset = 0, extra, art }: Props) {
+export default function LessonTheoryView({ theory, subject, lessonNumber, ready, failed, onStart, onRetry, onClose, mode = 'lesson', rightInset = 0, extra }: Props) {
   const color = subjectColor(subject)
   const scroller = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState<HTMLElement | null>(null)
@@ -92,7 +90,8 @@ export default function LessonTheoryView({ theory, subject, lessonNumber, ready,
   const states: StepState[] = Array.from({ length: steps }, (_, i) => (i < step ? 'done' : i === step ? 'now' : 'next'))
 
   const s = step >= 1 && step <= n ? theory.sections[step - 1] : null
-  // The parts' pictures, chosen together so none repeats (in this lesson or the student's others).
+  // The parts' photos, chosen together so none repeats (in this lesson or the student's others).
+  const images = useUniqueImages(`${subject}:${lessonNumber || theory.title}`, theory.sections.map((x) => x.image))
 
   // The main button: next part, or what to do at the end.
   const primary = !last ? (
@@ -205,8 +204,8 @@ export default function LessonTheoryView({ theory, subject, lessonNumber, ready,
               <Typography component="h2" sx={{ fontFamily: cv.display, fontSize: { xs: 22, sm: 26 }, fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1.2, mt: 1.5 }}>{s.heading}</Typography>
               <Typography sx={{ fontSize: 15.5, lineHeight: 1.7, color: '#d6d6da', mt: 1.25 }}>{rich(s.body)}</Typography>
               {!!s.points?.length && <Points points={s.points} color={color} />}
-              <PartDrawing svg={art ? art[step - 1] : (s.illustration || null)} color={color} />
               {s.diagram && <Diagram diagram={s.diagram} color={color} />}
+              {s.image && <TopicImage image={images?.[step - 1]} />}
               {!!s.terms?.length && <Terms terms={s.terms} color={color} />}
               {s.example && (
                 <Box sx={{ mt: 1.75, p: '12px 14px 12px 16px', borderRadius: '14px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, position: 'relative',
@@ -274,25 +273,3 @@ const btn = {
   '&:hover:not(:disabled)': { bgcolor: '#e6e6e6' }, '&:active:not(:disabled)': { transform: 'scale(.98)' },
   '&:disabled': { bgcolor: cv.surface, color: cv.muted, cursor: 'default' },
 } as const
-
-/** The drawing of one part: ready → the picture; undefined → being drawn; null → nothing. */
-function PartDrawing({ svg, color }: { svg: string | null | undefined; color: string }) {
-  if (svg === null) return null
-  return (
-    <Box sx={{ mt: 2, borderRadius: '20px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, overflow: 'hidden', aspectRatio: '640 / 300', position: 'relative' }}>
-      {svg ? (
-        <Box component="img" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(fitSvg(svg))}`} alt=""
-          sx={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', animation: 'pdIn .6s ease both', '@keyframes pdIn': { from: { opacity: 0, transform: 'scale(.98)' } } }} />
-      ) : (
-        <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: `radial-gradient(60% 80% at 50% 50%, ${color}14 0%, transparent 70%)`,
-          '@keyframes pdPen': { '0%, 100%': { transform: 'translate(-6px, 0) rotate(-10deg)' }, '50%': { transform: 'translate(6px, -3px) rotate(8deg)' } } }}>
-          <Box sx={{ display: 'grid', justifyItems: 'center', gap: 1 }}>
-            <BrushRounded sx={{ fontSize: 26, color, animation: 'pdPen 1.4s ease-in-out infinite' }} />
-            <Typography sx={{ fontSize: 13, color: cv.muted }}>O Mivvi está a desenhar…</Typography>
-          </Box>
-        </Box>
-      )}
-    </Box>
-  )
-}
-

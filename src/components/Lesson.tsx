@@ -4,8 +4,7 @@ import { Box, Typography, IconButton, CircularProgress, useMediaQuery, Menu, Men
 import { Close, Check, VolumeUp, Replay, ArrowForward, AutoStoriesOutlined, LightbulbOutlined, FlagOutlined } from '@mui/icons-material'
 
 import { Exercise, AIResponse, UserProfile, LessonTheory } from '../types'
-import { generateTheory, generateLessonExercises, getAIFeedback, checkTypedAnswer, normalizeAnswer, LessonRequest, illustrateSection } from '../services/aiService'
-import { auth } from '../firebase'
+import { generateTheory, generateLessonExercises, getAIFeedback, checkTypedAnswer, normalizeAnswer, LessonRequest } from '../services/aiService'
 import Mascot from './Mascot'
 import { soundManager } from '../utils/soundEffects'
 import ExitConfirmDialog from './ExitConfirmDialog'
@@ -21,7 +20,7 @@ import { subjectName, subjectColor } from '../data/ptCurriculum'
 import StepDots from './StepDots'
 import MivviLoader from './MivviLoader'
 import LessonAIPanel, { PANEL_WIDTH } from './LessonAIPanel'
-import { getSharedLesson, saveSharedLesson, lessonKey, reportQuestion, withoutReported, REPORT_REASONS, ReportReason, getLessonArt, saveLessonArt } from '../services/sharedLessons'
+import { getSharedLesson, saveSharedLesson, lessonKey, reportQuestion, withoutReported, REPORT_REASONS, ReportReason } from '../services/sharedLessons'
 import { addMistake, recordReview, dueToday, dropFromReview, REVIEW_LESSON_ID } from '../services/review'
 
 // A lesson is a class + exercises. First the "aula": Mivvi explains the topic
@@ -106,6 +105,8 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const [rewardsData, setRewardsData] = useState({ xp: 0, correct: 0, total: 0, gems: 0 })
   const typingRef = useRef<HTMLInputElement>(null)
   const alive = useRef(true)
+  // Bumped for every new question: a slow AI explanation for an old one is thrown away.
+  const feedbackFor = useRef(0)
 
   // The Mivvi AI panel beside the lesson (a sheet on smaller screens).
   const narrow = useMediaQuery('(max-width: 999px)')
@@ -123,29 +124,6 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const answer = hasOptions ? selectedOption : userAnswer
 
   // ── Loading: the class first, then the exercises built from it ──────────────
-  // ── Drawings ────────────────────────────────────────────────────────────────
-  // One drawing per part of the class, made by the AI on the loading screen, so
-  // the class opens with them ready. Already drawn for this lesson → shared from
-  // Firestore (instant). Otherwise a signed-in student's app draws them all at
-  // once and shares them for everyone else.
-  const [art, setArt] = useState<(string | null | undefined)[] | undefined>(undefined)
-  const [drawingNow, setDrawingNow] = useState(false)
-  const drawingsFor = async (t: LessonTheory): Promise<(string | null)[]> => {
-    if (t.sections.some((s) => s.illustration)) return t.sections.map((s) => s.illustration || null)
-    const shared = await getLessonArt(request)
-    if (shared) return t.sections.map((_, i) => shared[i] || null)
-    if (!auth.currentUser) return t.sections.map(() => null)
-    setDrawingNow(true)
-    const drawn = await Promise.race([
-      Promise.all(t.sections.map((s) => illustrateSection({ subject, schoolYear: userProfile?.schoolYear || '1ano', lesson: t.title, heading: s.heading, body: s.body, color: subjectColor(subject) }))),
-      new Promise<null>((r) => setTimeout(() => r(null), 30000)), // never keep the student waiting more than 30 s
-    ])
-    setDrawingNow(false)
-    const out = drawn || t.sections.map(() => null)
-    saveLessonArt(request, out)
-    return out
-  }
-
   const loadExercises = useCallback(async (from: LessonTheory | null) => {
     setExState('loading')
     try {
@@ -185,9 +163,6 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       if (shared && shared.exercises.length >= 4) {
         clearInterval(timer)
         const list = [...shared.exercises].sort(() => Math.random() - 0.5)
-        const drawings = await drawingsFor(saved || shared.theory)
-        if (!alive.current) return
-        setArt(drawings)
         setTheory(saved || shared.theory)
         setExercises(list)
         setResults(list.map(() => null))
@@ -197,13 +172,10 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       }
       const t = isPractice ? null : saved || shared?.theory || await generateTheory(request)
       if (!alive.current) return
-      // The exercises start in the background while the drawings are made.
+      // The exercises are written in the background while the student reads the class.
       loadExercises(t)
-      const drawings = t ? await drawingsFor(t) : undefined
-      if (!alive.current) return
       clearInterval(timer)
       setTheory(t)
-      setArt(drawings)
       if (t) setPhase('theory')
       else setPhase('quiz')
     })()
@@ -217,6 +189,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     setSelectedOption('')
     setOutcome(null)
     setAiFeedback(null)
+    feedbackFor.current++
     setShowHint(false)
     setAcceptedSimilar(false)
   }
@@ -252,10 +225,12 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       onMistake?.()
       setRetryQueue((prev) => [...prev, exercise])
     }
-    setAiFeedback(await getAIFeedback(exercise, correct, lang, answer, subject, {
+    const asked = ++feedbackFor.current
+    const fb = await getAIFeedback(exercise, correct, lang, answer, subject, {
       schoolYear: userProfile?.schoolYear,
       summary: theory ? [theory.intro, ...theory.keyPoints].join(' ').slice(0, 600) : undefined,
-    }))
+    })
+    if (alive.current && feedbackFor.current === asked) setAiFeedback(fb)
   }, [exercise, answered, checking, answer, hasOptions, index, lang, onMistake, subject, userProfile?.schoolYear, theory, isReview, inRetryPhase])
 
   const handleFinishLesson = () => {
@@ -264,9 +239,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     if (isReplay) xp = Math.round(xp / 4)
     if (score.correct >= score.total * 0.6) soundManager.playLevelUp()
     if (theory && !isPractice) {
-      // The drawings go with the class into the Library.
-      const withArt = { ...theory, sections: theory.sections.map((s, i) => ({ ...s, illustration: art?.[i] || s.illustration })) }
-      saveToLibrary({ id: `${subject}_${lessonId}`, subject, lessonId, lessonNumber, title: theory.title, theory: withArt, correct: score.correct, total: score.total, date: Date.now() })
+      saveToLibrary({ id: `${subject}_${lessonId}`, subject, lessonId, lessonNumber, title: theory.title, theory, correct: score.correct, total: score.total, date: Date.now() })
     }
     setRewardsData({ xp, correct: score.correct, total: score.total, gems: 0 })
     setShowRewards(true)
@@ -283,7 +256,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
       handleFinishLesson()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, exercises.length, retryQueue.length, score, theory, art])
+  }, [index, exercises.length, retryQueue.length, score, theory])
 
   // "Reportar pergunta": hidden for this student now, saved so 2+ reports hide it for everyone.
   const [reportAnchor, setReportAnchor] = useState<HTMLElement | null>(null)
@@ -406,7 +379,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   const page = { minHeight: '100dvh', bgcolor: cv.bg, color: cv.text, textAlign: 'left' as const, fontFamily: cv.font }
 
   if (phase === 'loading' || (phase === 'quiz' && exState === 'loading')) {
-    const steps = isPractice || phase === 'quiz' ? ['A escolher os temas', 'A escrever as perguntas', 'A rever as respostas'] : ['A abrir o programa do teu ano', 'A preparar a explicação', drawingNow ? 'A desenhar as ilustrações' : 'A escolher exemplos']
+    const steps = isPractice || phase === 'quiz' ? ['A escolher os temas', 'A escrever as perguntas', 'A rever as respostas'] : ['A abrir o programa do teu ano', 'A preparar a explicação', 'A escolher exemplos']
     return (
       <Box sx={{ ...page, display: 'grid', placeItems: 'center', px: 3 }}>
         <Box sx={{ width: '100%', maxWidth: 440, display: 'grid', justifyItems: 'center', textAlign: 'center', ...fadeUp() }}>
@@ -444,7 +417,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
     return (
       <>
         <ExitConfirmDialog open={showExitDialog} language={lang} onConfirm={() => { setShowExitDialog(false); onBack(isTutorial) }} onCancel={() => setShowExitDialog(false)} outfit={currentOutfit} isTutorial={isTutorial} />
-        <LessonTheoryView art={art} theory={theory} subject={subject} lessonNumber={lessonNumber} ready={exState === 'ready'} failed={exState === 'failed'}
+        <LessonTheoryView theory={theory} subject={subject} lessonNumber={lessonNumber} ready={exState === 'ready'} failed={exState === 'failed'}
           onRetry={() => loadExercises(theory)} onStart={() => setPhase('quiz')} onClose={() => setShowExitDialog(true)} rightInset={inset} extra={aiButton} />
         {panel}
       </>
@@ -454,7 +427,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
   if (phase === 'review' && theory) {
     return (
       <>
-        <LessonTheoryView mode="review" art={art} theory={theory} subject={subject} lessonNumber={lessonNumber} onStart={() => setPhase('quiz')} onClose={() => setPhase('quiz')} rightInset={inset} extra={aiButton} />
+        <LessonTheoryView mode="review" theory={theory} subject={subject} lessonNumber={lessonNumber} onStart={() => setPhase('quiz')} onClose={() => setPhase('quiz')} rightInset={inset} extra={aiButton} />
         {panel}
       </>
     )
@@ -505,15 +478,15 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
         {/* Top: close, segmented progress, back to the class */}
         <Box sx={{ position: 'sticky', top: 0, zIndex: 5, bgcolor: cv.bg, pt: 'env(safe-area-inset-top, 0px)' }}>
           <Box sx={{ maxWidth: 640, mx: 'auto', display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 1.5 }, px: 1.5, height: 56 }}>
-            <IconButton onClick={() => setShowExitDialog(true)} aria-label="Sair" sx={{ width: 34, height: 34 }}><Close sx={{ fontSize: 19 }} /></IconButton>
+            <IconButton onClick={() => setShowExitDialog(true)} aria-label="Sair" sx={{ width: 44, height: 44 }}><Close sx={{ fontSize: 19 }} /></IconButton>
             {/* Same steps as the class: green or red once answered */}
             <StepDots color={subjectColor(subject)}
               states={exercises.map((_, i) => (i === index ? 'now' : results[i] === 'right' ? 'right' : results[i] === 'wrong' ? 'wrong' : 'next'))} />
             <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: cv.muted, fontVariantNumeric: 'tabular-nums', minWidth: 34, textAlign: 'right' }}>{index + 1}/{exercises.length}</Typography>
             {theory && (
-              <IconButton onClick={() => { soundManager.playPage(); setPhase('review') }} aria-label="Rever a aula" title="Rever a aula" sx={{ width: 34, height: 34 }}><AutoStoriesOutlined sx={{ fontSize: 18 }} /></IconButton>
+              <IconButton onClick={() => { soundManager.playPage(); setPhase('review') }} aria-label="Rever a aula" title="Rever a aula" sx={{ width: 44, height: 44 }}><AutoStoriesOutlined sx={{ fontSize: 18 }} /></IconButton>
             )}
-            <IconButton onClick={(e) => { soundManager.playClick(); setReportAnchor(e.currentTarget) }} aria-label="Reportar pergunta" title="Reportar pergunta" sx={{ width: 34, height: 34, color: cv.muted }}><FlagOutlined sx={{ fontSize: 18 }} /></IconButton>
+            <IconButton onClick={(e) => { soundManager.playClick(); setReportAnchor(e.currentTarget) }} aria-label="Reportar pergunta" title="Reportar pergunta" sx={{ width: 44, height: 44, color: cv.muted }}><FlagOutlined sx={{ fontSize: 18 }} /></IconButton>
             <Menu anchorEl={reportAnchor} open={!!reportAnchor} onClose={() => setReportAnchor(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
               PaperProps={{ sx: { mt: 1, borderRadius: '16px', bgcolor: '#222', color: cv.text, minWidth: 260, p: 0.5 } }}>
               <Typography sx={{ px: 1.5, pt: 1, pb: 0.75, fontSize: 12, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: cv.muted }}>Reportar pergunta</Typography>
@@ -526,7 +499,7 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
         </Box>
 
         {/* Question */}
-        <Box key={`${inRetryPhase}-${index}`} component="main" sx={{ width: '100%', maxWidth: 600, mx: 'auto', px: 2, pt: { xs: 1.5, sm: 3.5 }, boxSizing: 'border-box' }}>
+        <Box key={`${inRetryPhase}-${index}`} component="div" sx={{ width: '100%', maxWidth: 600, mx: 'auto', px: 2, pt: { xs: 1.5, sm: 3.5 }, boxSizing: 'border-box' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 12.5, fontWeight: 500, color: cv.muted, ...fadeUp() }}>
             <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: KIND[kind].color }} />
             {inRetryPhase ? `Correção · ${KIND[kind].label}` : KIND[kind].label}
@@ -589,14 +562,14 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
 
           {/* Options */}
           {hasOptions && (
-            <Box sx={{ mt: 2, display: 'grid', gap: 0.75 }}>
+            <Box role="group" aria-label="Opções de resposta" sx={{ mt: 2, display: 'grid', gap: 0.75 }}>
               {options.map((option, i) => {
                 const picked = selectedOption === option
                 const isAnswer = normalizeAnswer(option) === normalizeAnswer(exercise.correctAnswer)
                 const state = answered ? (isAnswer ? 'right' : picked ? 'wrong' : 'dim') : picked ? 'picked' : 'idle'
                 const ring = { right: cv.green, wrong: cv.coral, picked: '#fff', idle: cv.border, dim: cv.border }[state]
                 return (
-                  <Box key={option + i} component="button" disabled={answered} onClick={() => { setSelectedOption(option); soundManager.playSelect() }}
+                  <Box key={option + i} component="button" disabled={answered} aria-pressed={picked} onClick={() => { setSelectedOption(option); soundManager.playSelect() }}
                     sx={{
                       display: 'flex', alignItems: 'center', gap: 1.25, width: '100%', minHeight: 46, p: '7px 12px 7px 8px', border: 0, borderRadius: '14px', textAlign: 'left',
                       font: 'inherit', fontSize: 14.5, lineHeight: 1.35, color: cv.text, cursor: answered ? 'default' : 'pointer',
@@ -612,6 +585,8 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
                       bgcolor: state === 'right' ? cv.green : state === 'wrong' ? cv.coral : picked ? '#fff' : cv.surface, color: state === 'idle' || state === 'dim' ? cv.muted : '#0d0d0d' }}>
                       {state === 'right' ? <Check sx={{ fontSize: 16 }} /> : state === 'wrong' ? <Close sx={{ fontSize: 16 }} /> : String.fromCharCode(65 + i)}
                     </Box>
+                    {state === 'right' && <span className="sr-only">Resposta certa: </span>}
+                    {state === 'wrong' && <span className="sr-only">A tua resposta, errada: </span>}
                     {option}
                   </Box>
                 )
@@ -622,21 +597,26 @@ export default function Lesson({ lessonId, onComplete, onMistake, onBack, userPr
           {/* Typing */}
           {kind === 'typing' && (
             <Box sx={{ mt: 2, ...fadeUp(0.1) }}>
-              <Box component="input" ref={typingRef} value={userAnswer} disabled={answered || checking} placeholder="Escreve aqui…" autoComplete="off" spellCheck={false}
+              <Box component="input" ref={typingRef} value={userAnswer} disabled={answered || checking} placeholder="Escreve aqui…" aria-label="A tua resposta" autoComplete="off" spellCheck={false}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUserAnswer(e.target.value)}
                 sx={{ width: '100%', boxSizing: 'border-box', height: 50, px: 2, borderRadius: '14px', border: 0, outline: 'none', font: 'inherit', fontSize: 16, color: cv.text, bgcolor: cv.paper,
                   boxShadow: `inset 0 0 0 ${answered ? 1.5 : 1}px ${answered ? tone : cv.borderStrong}`, transition: 'box-shadow .15s',
-                  '&:focus': { boxShadow: `inset 0 0 0 1.5px ${answered ? tone : 'rgba(255,255,255,.5)'}` }, '&::placeholder': { color: cv.faint } }} />
+                  '&:focus': { boxShadow: `inset 0 0 0 2px ${answered ? tone : '#fff'}` }, '&::placeholder': { color: cv.faint } }} />
               {!answered && <Typography sx={{ fontSize: 12, color: cv.faint, mt: 0.75 }}>Não precisas de escrever igual: respostas com o mesmo sentido também contam.</Typography>}
             </Box>
           )}
         </Box>
 
         {reportedNote && (
-          <Box sx={{ position: 'fixed', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1, animation: 'lsUp .25s ease both' }}>
+          <Box role="status" sx={{ position: 'fixed', left: '50%', top: 64, transform: 'translateX(-50%)', zIndex: 30, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1, animation: 'lsUp .25s ease both' }}>
             <Check sx={{ fontSize: 16, color: cv.green }} />Obrigado! Vamos rever esta pergunta.
           </Box>
         )}
+
+        {/* Screen readers hear the result (and Mivvi's explanation) as soon as the student checks. */}
+        <Box role="status" aria-live="polite" className="sr-only">
+          {answered ? `${outcome === 'right' ? 'Certo!' : `Errado. A resposta certa é ${exercise.correctAnswer}.`} ${aiFeedback?.explanation || ''}` : ''}
+        </Box>
 
         {/* Bottom sheet: check → result */}
         <Box sx={{ position: 'fixed', left: 0, right: `${inset}px`, bottom: 0, zIndex: 10, transition: 'right .3s cubic-bezier(.22,1,.36,1)' }}>

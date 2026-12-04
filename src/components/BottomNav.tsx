@@ -67,9 +67,12 @@ export default function BottomNav({ value, onChange, badges = {} }: BottomNavPro
                         {Icon ? <Icon sx={{ fontSize: 21 }} /> : <Mascot size={22} mood={active ? 'happy' : 'idle'} animated={false} />}
                         <span className="dock-label">{label}</span>
                         {!!badges[index] && (
-                            <Box component="span" aria-label={`${badges[index]} novas`} sx={{ position: 'absolute', top: 5, right: active ? 6 : 4, minWidth: 16, height: 16, px: '4px', borderRadius: 999, bgcolor: cv.accent, color: '#0d0d0d', fontSize: 10, fontWeight: 800, display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2px rgba(32,32,32,.95)' }}>
+                            <Box component="span" aria-hidden="true" sx={{ position: 'absolute', top: 5, right: active ? 6 : 4, minWidth: 16, height: 16, px: '4px', borderRadius: 999, bgcolor: cv.accent, color: '#0d0d0d', fontSize: 10, fontWeight: 800, display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2px rgba(32,32,32,.95)' }}>
                                 {badges[index] > 9 ? '9+' : badges[index]}
                             </Box>
+                        )}
+                        {!!badges[index] && (
+                            <span className="sr-only">{`, ${badges[index]} novas`}</span>
                         )}
                     </Box>
                 );

@@ -101,7 +101,8 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
     if (!reporting) return
     const m = reporting
     setReporting(null)
-    await reportChatMessage({ about: m.from, aboutName: memberOf(m.from).name, text: m.deleted ? '' : m.text || `(${m.kind || 'mensagem'})`, reason, thread: thread.isGroup ? `group:${thread.group?.id || ''}` : 'dm' }).catch(() => { /* offline */ })
+    // The exact text and the message's path: the rules check that this message really was sent by that person.
+    await reportChatMessage({ about: m.from, aboutName: memberOf(m.from).name, text: m.text || '', kind: m.kind || 'text', path: `${thread.ref.col}/${thread.ref.id}/messages/${m.id}`, reason, thread: thread.isGroup ? `group:${thread.group?.id || ''}` : 'dm' }).catch(() => { /* offline */ })
     soundManager.playClick()
     setReported(true)
     setTimeout(() => setReported(false), 2600)
@@ -225,12 +226,20 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
       const start = Date.now()
       r.start(250)
       recorder.current = r
+      micStream.current = stream
       setRecording({ start })
       soundManager.playSelect()
     } catch (e: any) {
       fail(e?.name === 'NotAllowedError' ? 'Sem acesso ao microfone. Permite-o nas definições do browser.' : 'Não foi possível gravar.')
     }
   }
+  // Leaving the chat while recording: drop the recording and turn the microphone off.
+  const micStream = useRef<MediaStream | null>(null)
+  useEffect(() => () => {
+    cancelRec.current = true
+    try { if (recorder.current?.state !== 'inactive') recorder.current?.stop() } catch { /* already stopped */ }
+    micStream.current?.getTracks().forEach((t) => t.stop())
+  }, [])
   const stopRecording = (cancel = false) => { cancelRec.current = cancel; recorder.current?.stop(); recorder.current = null }
   // Voice messages up to 2 minutes.
   useEffect(() => { if (recording && recSecs >= 120) stopRecording() }, [recSecs, recording])
@@ -313,7 +322,8 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
               )}
               {m.kind === 'call' ? <CallRow m={m} mine={mine} name={thread.title} /> : (
                 <Box onClick={() => { if (mobile && !m.deleted && !editing) setMenuFor(menuFor === m.id ? null : m.id) }}
-                  sx={{ position: 'relative', display: 'flex', gap: 1.25, mt: grouped ? 0.25 : 1.5, px: 0.75, py: 0.25, mx: -0.75, borderRadius: '10px',
+                  tabIndex={m.deleted ? undefined : 0} role="group" aria-label={`Mensagem de ${who.name}`}
+                  sx={{ '&:focus-within .msg-actions': { opacity: 1, pointerEvents: 'auto' }, '&:focus-within .msg-time': { opacity: 1 }, position: 'relative', display: 'flex', gap: 1.25, mt: grouped ? 0.25 : 1.5, px: 0.75, py: 0.25, mx: -0.75, borderRadius: '10px',
                     bgcolor: menuFor === m.id || editing?.id === m.id ? 'rgba(255,255,255,.04)' : 'transparent',
                     '&:hover': { bgcolor: 'rgba(255,255,255,.025)' }, '&:hover .msg-time': { opacity: 1 }, '&:hover .msg-actions': { opacity: 1, pointerEvents: 'auto' } }}>
                   {/* Actions: copy, edit, delete (hover on a computer, tap on a phone) */}
@@ -431,7 +441,7 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
             <IconButton onClick={() => fileInput.current?.click()} disabled={sending} aria-label="Anexar ficheiro" title="Anexar foto ou ficheiro" sx={{ width: 36, height: 36 }}>
               {sending ? <CircularProgress size={17} sx={{ color: cv.muted }} /> : <AttachFileRounded sx={{ fontSize: 20, transform: 'rotate(45deg)' }} />}
             </IconButton>
-            <Box component="textarea" ref={input} rows={1} value={text} maxLength={2000} placeholder={thread.isGroup ? `Mensagem para ${thread.title}` : `Mensagem para ${friend!.name}`}
+            <Box component="textarea" ref={input} rows={1} value={text} maxLength={2000} aria-label="Mensagem" placeholder={thread.isGroup ? `Mensagem para ${thread.title}` : `Mensagem para ${friend!.name}`}
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => { setText(e.target.value); if (e.target.value.trim()) pingTyping(ref, me.uid, users) }}
               onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send() } }}
               onPaste={(e: React.ClipboardEvent) => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); onPickFile(f) } }}
@@ -467,13 +477,13 @@ export default function Conversation({ me, thread, chat, mobile, onBack, onOpenI
         </Box>
       </Dialog>
       {reported && (
-        <Box sx={{ position: 'fixed', left: '50%', top: 72, transform: 'translateX(-50%)', zIndex: 1500, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box role="status" sx={{ position: 'fixed', left: '50%', top: 72, transform: 'translateX(-50%)', zIndex: 1500, px: 2, py: 1, borderRadius: 999, bgcolor: '#2a2a2a', boxShadow: `inset 0 0 0 1px ${cv.border}, 0 10px 30px rgba(0,0,0,.4)`, fontSize: 13.5, display: 'flex', alignItems: 'center', gap: 1 }}>
           <CheckRounded sx={{ fontSize: 16, color: cv.green }} />Obrigado. Vamos rever esta mensagem.
         </Box>
       )}
 
       <Dialog open={!!viewer} onClose={() => setViewer(null)} maxWidth="lg" PaperProps={{ sx: { bgcolor: 'transparent', border: 0, boxShadow: 'none', m: 1 } }}>
-        {viewer && <Box component="img" src={viewer} alt="" onClick={() => setViewer(null)} sx={{ maxWidth: '94vw', maxHeight: '88vh', borderRadius: '14px', display: 'block' }} />}
+        {viewer && <Box component="img" src={viewer} alt="Imagem enviada na conversa (toca para fechar)" onClick={() => setViewer(null)} sx={{ maxWidth: '94vw', maxHeight: '88vh', borderRadius: '14px', display: 'block' }} />}
         <IconButton onClick={() => setViewer(null)} aria-label="Fechar" sx={{ position: 'fixed', top: 16, right: 16, bgcolor: 'rgba(0,0,0,.5)', color: '#fff' }}><Close /></IconButton>
       </Dialog>
     </Box>

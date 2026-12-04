@@ -55,7 +55,7 @@ export default function Missions({ language = 'pt-BR', dailyXP = 0, dailyLessons
     const ready = open.filter((m) => m.progress >= m.total).length;
 
     return (
-        <Box component="main" sx={{ maxWidth: 720, mx: 'auto', px: 2.5, pt: { xs: 3, sm: 5 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text }}>
+        <Box component="div" sx={{ maxWidth: 720, mx: 'auto', px: 2.5, pt: { xs: 3, sm: 5 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 2, mb: 3.5 }}>
                 <Box>
                     <Typography component="h1" sx={{ fontFamily: cv.display, fontSize: 30, fontWeight: 700, letterSpacing: '-0.025em', lineHeight: 1.15 }}>{copy.title}</Typography>

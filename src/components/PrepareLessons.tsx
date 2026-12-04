@@ -3,10 +3,10 @@ import { Box, Typography } from '@mui/material'
 import { CheckRounded, CloseRounded, PlayArrowRounded, StopRounded } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { auth } from '../firebase'
-import { YEARS, COURSES, isSecondary, subjectsFor, subjectName, subjectColor, yearLabel } from '../data/ptCurriculum'
+import { YEARS, COURSES, isSecondary, subjectsFor, subjectName, yearLabel } from '../data/ptCurriculum'
 import { fetchPlan } from '../services/lessonPlan'
-import { generateTheory, generateLessonExercises, illustrateSection, LessonRequest } from '../services/aiService'
-import { getSharedLesson, saveSharedLesson, getLessonArt, saveLessonArt } from '../services/sharedLessons'
+import { generateTheory, generateLessonExercises, LessonRequest } from '../services/aiService'
+import { getSharedLesson, saveSharedLesson } from '../services/sharedLessons'
 import { SubjectTile } from './SubjectDoodle'
 import { cv } from '../theme'
 import { useIsAdmin } from '../services/admin'
@@ -54,19 +54,12 @@ export default function PrepareLessons({ embedded = false }: { embedded?: boolea
         const name = `${subjectName(subject)} · Lição ${n}: ${plan[n - 1].title}`
         add({ text: `${name} — a preparar…`, state: 'work' })
         try {
-          let shared = await getSharedLesson(req)
           let made = false
-          if (!shared) {
+          if (!(await getSharedLesson(req))) {
             const theory = await generateTheory(req)
             if (!theory) throw new Error('sem aula')
             const exercises = await generateLessonExercises(req, theory)
             saveSharedLesson(req, theory, exercises)
-            shared = { theory, exercises }
-            made = true
-          }
-          if (!(await getLessonArt(req))) {
-            const art = await Promise.all(shared.theory.sections.map((s) => illustrateSection({ subject, schoolYear: year, lesson: shared!.theory.title, heading: s.heading, body: s.body, color: subjectColor(subject) })))
-            saveLessonArt(req, art)
             made = true
           }
           replaceTop({ text: `${name} — ${made ? 'pronta e partilhada' : 'já estava pronta'}`, state: made ? 'ok' : 'skip' })

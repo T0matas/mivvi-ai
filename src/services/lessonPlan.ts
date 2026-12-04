@@ -3,6 +3,7 @@ import { askKodu, KoduError } from './codevantumAI'
 import { doc, getDoc, setDoc } from 'firebase/firestore'
 import { auth, db } from '../firebase'
 import { courseInfo, subjectName, yearNumber } from '../data/ptCurriculum'
+import { chosenModules } from '../data/profModules'
 
 // The year's lesson plan of a subject. The server reads the official document
 // (DGE Aprendizagens Essenciais for that subject and year, or the programme of
@@ -19,7 +20,23 @@ export interface PlannedLesson {
 
 /** Most lessons a plan can have (lesson ids keep the number in two digits). */
 export const MAX_LESSONS = 40
-const KEY = (subject: string, year: string, course?: string | null) => `mivvi_plan_v3_${subject}_${year}_${course || '-'}`
+// Professional courses: the optional modules the student chose per subject (from the profile).
+// The plan then covers only the year's mandatory modules plus these.
+let planModules: Record<string, string[]> | undefined = (() => {
+  try { return JSON.parse(localStorage.getItem('mivvi_userProfile') || 'null')?.modules } catch { return undefined }
+})()
+export function setPlanModules(modules?: Record<string, string[]>) { planModules = modules }
+
+/** The modules a plan follows, or null when the subject has no modules (not a professional course). */
+const modulesFor = (subject: string, year: string, course?: string | null) =>
+  chosenModules(subject, course, year, planModules?.[subject]) || null
+
+const KEY = (subject: string, year: string, course?: string | null) => {
+  const mods = modulesFor(subject, year, course)
+  // Each set of modules is its own plan (module numbers only: letters, digits and dots).
+  const sig = mods ? `_m${mods.map((m) => m.n.replace(/[^A-Za-z0-9]/g, '')).join('.')}` : ''
+  return `mivvi_plan_v3_${subject}_${year}_${course || '-'}${sig}`.slice(0, 170)
+}
 const inFlight = new Map<string, Promise<PlannedLesson[] | null>>()
 
 export function getCachedPlan(subject: string, year?: string | null, course?: string | null): PlannedLesson[] | null {
@@ -63,6 +80,7 @@ export function fetchPlan(subject: string, year: string, course?: string | null)
       schoolYear: `${n}.º ano (${n <= 9 ? 'Ensino Básico' : 'Ensino Secundário'}, Portugal)`,
       course: courseInfo(course)?.name,
       courseId: course || undefined,
+      modules: modulesFor(subject, year, course)?.map((m) => ({ n: m.n, title: m.title })) || undefined,
       year: n,
       language: 'pt-PT',
   })

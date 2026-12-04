@@ -18,6 +18,7 @@ const ResetData = lazy(() => import('./components/ResetData'))
 const Exam = lazy(() => import('./components/Exam'))
 import { REVIEW_LESSON_ID } from './services/review'
 import { markStudied } from './services/reminders'
+import { setPlanModules } from './services/lessonPlan'
 import LessonContainer from './components/LessonContainer';
 import Welcome from './components/Welcome';
 import Onboarding from './components/Onboarding';
@@ -117,8 +118,13 @@ function App() {
 
   // User Profile State (School Year, Subjects)
   const [userProfile, setUserProfile] = useState<UserProfile | null>(() => {
-    const saved = localStorage.getItem('mivvi_userProfile')
-    return saved ? JSON.parse(saved) : null
+    // A damaged saved profile (rare) starts the onboarding again instead of a blank screen.
+    try {
+      const saved = localStorage.getItem('mivvi_userProfile')
+      return saved ? JSON.parse(saved) : null
+    } catch {
+      return null
+    }
   })
 
   // User Progress State
@@ -167,6 +173,7 @@ function App() {
   }, [userProgress])
 
   useEffect(() => {
+    setPlanModules(userProfile?.modules)
     if (userProfile) {
       localStorage.setItem('mivvi_userProfile', JSON.stringify(userProfile))
     } else {
@@ -524,6 +531,7 @@ function App() {
       {showSplash ? (
         <SplashScreen onComplete={handleSplashComplete} />
       ) : (
+        <main style={{ width: '100%', height: '100%' }}>
         <Suspense fallback={<Box sx={{ minHeight: '100dvh', bgcolor: '#141414' }} />}>
         <Routes>
           <Route path="/onboarding" element={
@@ -543,7 +551,6 @@ function App() {
                   userProgress={userProgress}
                   onStartLesson={handleStartLesson}
                   onStartExam={(subject: string) => navigate(`/exam?s=${encodeURIComponent(subject)}`)}
-                  onStartReview={(subject: string) => { localStorage.setItem('mivvi_selectedSubject', subject); handleStartLesson(REVIEW_LESSON_ID) }}
                   onRefillHearts={handleRefillHearts}
                   onPurchaseOutfit={handlePurchaseOutfit}
                   onEquipOutfit={handleEquipOutfit}
@@ -609,6 +616,7 @@ function App() {
           } />
         </Routes>
         </Suspense>
+        </main>
       )}
       <NameClaimDialog
         open={nameConflict && !!syncedUid}

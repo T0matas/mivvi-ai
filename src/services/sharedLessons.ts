@@ -29,8 +29,8 @@ export function lessonKey(req: LessonRequest): string | null {
   const n = req.lessonId % 100
   if (req.lessonId >= 99990 || !n) return null
   const topic = getCachedPlan(req.subject, req.schoolYear, req.course)?.[n - 1]?.title || ''
-  // v2: lessons illustrated with drawings (v1 had photos), so older shared ones are made again.
-  return clean(`v2_${req.subject}_${req.schoolYear}_${req.course || '-'}_${req.language}_${req.difficulty || 'medium'}_L${n}_${hash(topic)}`)
+  // v3: lessons with a matching photo in every part (v2 had drawings), so older shared ones are made again.
+  return clean(`v3_${req.subject}_${req.schoolYear}_${req.course || '-'}_${req.language}_${req.difficulty || 'medium'}_L${n}_${hash(topic)}`)
 }
 
 export const questionId = (ex: Exercise) => hash(`${ex.question}|${ex.correctAnswer}`)
@@ -67,33 +67,6 @@ export function saveSharedLesson(req: LessonRequest, theory: LessonTheory, exerc
   setDoc(doc(db, 'lessons', key), data).catch(() => { /* someone saved it first, or offline */ })
 }
 
-// ── Drawings ────────────────────────────────────────────────────────────────
-// The lesson's drawings (one SVG per part, or null) are saved apart from the
-// lesson (lessonArt/{key}), because they're made after the lesson, while the
-// first student reads it.
-
-/** "a4": refined drawings in the app's style, checked and framed; older ones are drawn again. */
-const artKey = (req: LessonRequest) => { const k = lessonKey(req); return k ? `${k}_a4` : null }
-
-export async function getLessonArt(req: LessonRequest): Promise<(string | null)[] | null> {
-  const key = artKey(req)
-  if (!key) return null
-  try {
-    const snap = await getDoc(doc(db, 'lessonArt', key))
-    const art = snap.exists() ? (snap.data().art as (string | null)[]) : null
-    return Array.isArray(art) && art.some(Boolean) ? art : null
-  } catch {
-    return null
-  }
-}
-
-export function saveLessonArt(req: LessonRequest, art: (string | null)[]) {
-  const key = artKey(req)
-  const uid = auth.currentUser?.uid
-  if (!key || !uid || !art.some(Boolean)) return
-  setDoc(doc(db, 'lessonArt', key), { art: art.map((a) => a || null), by: uid, createdAt: Date.now() }).catch(() => { /* already saved */ })
-}
-
 // ── Reports ─────────────────────────────────────────────────────────────────
 
 export type ReportReason = 'wrong-answer' | 'confusing' | 'wrong-image' | 'other'
@@ -114,9 +87,12 @@ export async function reportQuestion(key: string | null, ex: Exercise, reason: R
   if (!mine.includes(qid)) localStorage.setItem(MINE, JSON.stringify([...mine, qid].slice(-500)))
   const uid = auth.currentUser?.uid
   if (!uid) return
-  await setDoc(doc(db, 'reports', `${key || 'practice'}__${qid}__${uid}`), {
+  // One report per student per question, without showing who reported: the id ends with a fingerprint (SHA-256) of the account.
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid))
+  const who = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
+  await setDoc(doc(db, 'reports', `${key || 'practice'}__${qid}__${who}`), {
     lessonKey: key || 'practice', questionId: qid, question: ex.question.slice(0, 400), correctAnswer: String(ex.correctAnswer).slice(0, 200),
-    reason, by: uid, createdAt: Date.now(),
+    reason, createdAt: Date.now(),
   }).catch(() => { /* already reported by this student */ })
 }
 

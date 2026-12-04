@@ -29,7 +29,6 @@ interface DashboardProps {
   userProfile: UserProfile
   onStartLesson: (lessonId: number, clickCoords?: { x: number, y: number } | null) => void // Updated signature
   onStartExam?: (subject: Subject) => void
-  onStartReview?: (subject: Subject) => void
   onRefillHearts?: () => void
   onPurchaseOutfit?: (outfitId: string, cost: number) => boolean
   onEquipOutfit?: (outfitId: string) => void
@@ -38,7 +37,7 @@ interface DashboardProps {
   onClaimMission?: (missionId: string, reward: number) => void
 }
 
-export default function Dashboard({ userProgress, userProfile, onStartLesson, onStartExam, onStartReview, onRefillHearts, onPurchaseOutfit, onEquipOutfit, onUpdateProfile }: DashboardProps) {
+export default function Dashboard({ userProgress, userProfile, onStartLesson, onStartExam, onRefillHearts, onPurchaseOutfit, onEquipOutfit, onUpdateProfile }: DashboardProps) {
   const [activeTab, setActiveTab] = useState(0)
   const [pickerOpen, setPickerOpen] = useState(false)
 
@@ -137,7 +136,6 @@ export default function Dashboard({ userProgress, userProfile, onStartLesson, on
           }}
           onAddSubject={() => setPickerOpen(true)}
           onStartExam={onStartExam}
-          onStartReview={onStartReview}
         />
       )}
 

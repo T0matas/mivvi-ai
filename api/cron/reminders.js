@@ -5,22 +5,7 @@
 //   FIREBASE_SERVICE_ACCOUNT — the JSON of a service account key (Firebase
 //     console → Project settings → Service accounts → Generate new private key)
 //   CRON_SECRET — any long random text; Vercel sends it so only the cron can call this.
-import { createSign } from 'node:crypto'
-
-const PROJECT = 'mivvi-app'
-
-async function googleToken(sa) {
-  const now = Math.floor(Date.now() / 1000)
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
-  const head = b64({ alg: 'RS256', typ: 'JWT' })
-  const body = b64({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })
-  const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(sa.private_key, 'base64url')
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${body}.${sig}` }) })
-  const j = await r.json()
-  if (!j.access_token) throw new Error('google token: ' + JSON.stringify(j).slice(0, 200))
-  return j.access_token
-}
+import { googleToken, PROJECT } from '../../server/googleService.mjs'
 
 /** Firestore REST value → plain JS (only what we need). */
 const val = (v) => v == null ? undefined : 'mapValue' in v ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, val(x)]))
@@ -28,10 +13,10 @@ const val = (v) => v == null ? undefined : 'mapValue' in v ? Object.fromEntries(
     : 'booleanValue' in v ? v.booleanValue : 'stringValue' in v ? v.stringValue : undefined
 
 export default async function handler(req, res) {
-  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'not allowed' })
+  // Always needs the secret: without CRON_SECRET set, nobody can run it.
+  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).json({ error: 'not allowed' })
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) return res.status(200).json({ skipped: 'FIREBASE_SERVICE_ACCOUNT not set' })
-  const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)
-  const token = await googleToken(sa)
+  const token = await googleToken()
   const auth = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
 
   // Students with reminders on.

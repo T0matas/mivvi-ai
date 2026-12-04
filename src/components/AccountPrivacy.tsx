@@ -93,7 +93,7 @@ export default function AccountPrivacy({ userProfile, userProgress, onUpdateProf
     const plans = Object.keys(localStorage).filter((k) => k.startsWith('mivvi_plan_')).length
 
     return (
-        <Box component="main" sx={{ maxWidth: 720, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text,
+        <Box component="div" sx={{ maxWidth: 720, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text,
             '@keyframes apIn': { from: { opacity: 0, transform: 'translateY(10px)' } } }}>
             <Typography component="h1" sx={{ fontFamily: cv.display, fontSize: { xs: 26, sm: 30 }, fontWeight: 700, letterSpacing: '-0.03em', animation: 'apIn .45s cubic-bezier(.22,1,.36,1) both' }}>Conta e privacidade</Typography>
             <Typography sx={{ color: cv.muted, fontSize: 15, mt: 0.75, animation: 'apIn .45s cubic-bezier(.22,1,.36,1) .04s both' }}>Gere a tua conta, o que o Mivvi sabe sobre ti e os teus dados.</Typography>

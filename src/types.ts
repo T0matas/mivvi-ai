@@ -17,6 +17,8 @@ export interface UserProfile {
   friends?: string[]
   /** The unique id behind the name (see services/social toHandle), once claimed by an account. */
   handle?: string
+  /** Professional courses: the optional modules chosen per subject (module numbers); mandatory ones always count. */
+  modules?: Record<string, string[]>
 }
 
 export interface UserProgress {
@@ -159,8 +161,6 @@ export interface TheorySection {
   diagram?: TheoryDiagram
   /** A Wikipedia article whose main picture illustrates the section. */
   image?: string
-  /** The part's drawing (SVG made by the AI), kept with lessons saved in the Library. */
-  illustration?: string
   example?: string
   minutes?: number
 }

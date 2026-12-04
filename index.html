@@ -9,7 +9,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="viewport"
-    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Mivvi: aprende as matérias da escola com lições curtas, exercícios e um tutor de IA, ao teu ritmo, segundo o currículo português." />
+  <link rel="canonical" href="https://mivviai.vercel.app/" />
+  <meta property="og:title" content="Mivvi - Aprenda Matérias com IA Inteligente" />
+  <meta property="og:description" content="Lições curtas, exercícios e um tutor de IA para as matérias da escola." />
+  <meta property="og:image" content="https://mivviai.vercel.app/pwa-512.png" />
+  <meta property="og:type" content="website" />
   <!-- CSP Policy allowing Firebase to work -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
@@ -22,6 +28,9 @@
     frame-src 'self' https://accounts.google.com https://*.firebaseapp.com;
     img-src 'self' data: blob: https:;
     media-src 'self' data: blob:;
+    object-src 'none';
+    base-uri 'self';
+    form-action 'self';
   ">
   <title>Mivvi - Aprenda Matérias com IA Inteligente</title>
 

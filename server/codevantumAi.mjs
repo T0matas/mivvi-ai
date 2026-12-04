@@ -7,7 +7,8 @@
 // Used by the Vite dev/preview server (vite.config.ts) and by server/index.js.
 
 import { getCurriculum } from './curriculum/index.mjs';
-import { verifyFirebaseToken, clientIp } from './firebaseAuth.mjs';
+import { verifyFirebaseUser, clientIp } from './firebaseAuth.mjs';
+import { countToday } from './googleService.mjs';
 
 export const CODEVANTUM_MODELS = {
   fast: 'openai/gpt-oss-20b', // Kodu's tutor chat and answer feedback
@@ -277,6 +278,7 @@ Return:
         {"kind": "layers", "title": "...", "items": [{"label": "top layer", "text": "..."}]}   (a structure from top to bottom, 3-5 items)
         {"kind": "cycle", "title": "...", "items": [{"label": "...", "text": "..."}]}   (a cycle that repeats, 3-5 items)
         {"kind": "stack", "title": "...", "items": [{"label": "BOTTOM level first, max 18 chars", "text": "what is on this level, max 30 chars"}]}   (something built or organised in levels, drawn as 3D layers — e.g. floors of a building, layers of the Earth, levels of a food chain; 2-4 items)
+      "image": "2 or 3 exact titles of existing Wikipedia articles, separated by \" | \", whose main PHOTO shows something this section actually talks about: a named person, place, building, event, artwork, object, device, animal or plant from the text, most specific first. E.g. for a section on the Descobrimentos: \"Torre de Belém | Caravela | Padrão dos Descobrimentos\"; for saving files: \"Disco rígido | Pen drive\". Use the exact title of the article with the RIGHT meaning (\"Caravela\" is the ship; \"Caravela-portuguesa\" is a jellyfish). Never generic or abstract words (Jornal, Internet, Pergunta, Reflexão, Pensamento, Conceito) and never maps, flags, logos or charts",
       "example": "one concrete worked example",
       "minutes": 2
     }
@@ -284,42 +286,11 @@ Return:
   "keyPoints": ["4 to 6 short sentences to remember (max 90 characters each)"],
   "think": "one short question that makes the student reflect (no answer)"
 }
-Use 3 or 4 sections that build on each other. Give a "diagram" to 2 or 3 sections where a scheme helps (every section also gets its own drawing, made separately). Keep sentences short: the student reads on a phone. No HTML. You may use **bold** for a key word.`,
+Use 3 or 4 sections that build on each other. Give a "diagram" to 2 or 3 sections where a scheme helps, and an "image" to EVERY section (real article titles with a photo of something named in that section — the picture must clearly match what the section explains). Keep sentences short: the student reads on a phone. No HTML. You may use **bold** for a key word.`,
     };
   },
 
   // Is a typed answer right even though it is not written exactly like the expected one?
-  // A drawing for one part of a lesson, as SVG (shown as an image, so it can't run code).
-  illustration: (ctx) => ({
-    model: CODEVANTUM_MODELS.fast,
-    prefer: 'gemini', // Gemini draws much better than the gpt-oss models
-    maxTokens: 7000,
-    temperature: 0.7,
-    raw: true,
-    system: `You are the illustrator of Mivvi, a school app with a calm, minimal dark design. Draw ONE illustration for one part of a lesson, as a single SVG, in the app's own visual style.
-Format:
-- <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300"> with no width/height attributes. No <script>, <image>, <foreignObject>, links, external fonts or files, filters or CSS animations.
-- Transparent background: it sits on a dark card (#1c1c1c). Leave generous empty space around the drawing (keep it inside x 60-580, y 30-270).
-What to draw:
-- ONE clear main subject that SHOWS the idea of this part (an object, a small scene or a cut-away view), centred, plus at most 2 small supporting elements. Specific to the subject and topic, so a student recognises what is taught.
-- Draw it the way a good illustrator would: real proportions and physically correct (a pendulum's string goes from its pivot to the middle of its bob; a wave is one smooth repeating curve; parts of a machine touch where they connect). Prefer drawing the real thing (a clock pendulum, a guitar string, a boat) over abstract lines and arrows.
-The Mivvi style (follow it strictly) — refined, NOT cartoonish:
-- Think of the illustrations in a premium modern app or a well-designed textbook infographic: precise geometry, real proportions, clean thin details, calm and elegant. It must not look like a children's drawing or clip-art.
-- Shapes: crisp and precise, small corner radii (rx 4-10), thin detail lines (stroke-width 1-2, round caps). No chunky outlines, no exaggerated round "cute" shapes, no oversized objects — the main subject takes about half of the space.
-- Colour: muted, sophisticated versions of the palette (the ACCENT and companions below, slightly desaturated), each object with at most ONE subtle linear gradient (two close tones of the same colour) for depth. Off-white #e9e9ec for highlights; dark greys #2a2a2a/#333/#3f3f46 only for small details and bases. Palette: ACCENT; #a9c8f5, #c9b8ff, #ff9fbb, #ffdb7c, #c0eadb, #ff9f88, #e8c9a6, #b7e4a1. At most 3 colours plus the greys.
-- Depth: subtle — a thin darker edge or a gentle gradient. NO ground shadows/ellipses under objects, no glow, no blur.
-- Composition: one clear subject, carefully aligned (shared baselines, equal spacing), with breathing room — but COMPLETE: it has all the parts that make it recognisable and explain the idea (e.g. a pendulum = a stand with its pivot, the string, the bob, the dashed arc of its swing and its two extreme positions faded; an argument = a claim card supported by evidence cards). Clean is not empty: aim for 15-40 shapes.
-- No faces on objects. Don't stack two similar shapes on top of each other, and don't let lines cross objects by accident.
-- Before answering, check your drawing: every shape stays fully inside x 60-580 and y 30-270 (nothing cut by the edges), lines connect exactly where they should, nothing floats without reason, and it looks deliberate and finished — not like a random AI drawing.
-- Text is where AI drawings break: labels must never overlap each other, a shape or a line; any text inside a card fits inside it with padding; no sentences or captions under the drawing. Prefer drawn lines (like text lines in a document) over real words.
-- At most 2 tiny labels (max 2 words, font-family sans-serif, fill #a1a1aa, font-size 14) only if they really help.
-Reply ONLY with the SVG code.`,
-    user: `Subject: ${clean(ctx.subject, 80)} (${clean(ctx.schoolYear, 60)}).
-Lesson: ${clean(ctx.lesson, 100)}.
-This part: "${clean(ctx.heading, 80)}" — ${clean(ctx.body, 500)}
-ACCENT (main colour): ${/^#[0-9a-f]{6}$/i.test(ctx.color || '') ? ctx.color : '#a9c8f5'}.`,
-  }),
-
   grade: (ctx) => ({
     model: CODEVANTUM_MODELS.fast,
     maxTokens: 300,
@@ -393,6 +364,8 @@ const toProvider = (m) => (m.images && m.images.length
   ? { role: m.role, content: [{ type: 'text', text: m.content || 'Explica-me esta imagem.' }, ...m.images.map((url) => ({ type: 'image_url', image_url: { url } }))] }
   : { role: m.role, content: m.content });
 
+const GUEST_PER_DAY = 40;
+
 /** Small per-IP limiter (per minute and per day), kept in memory. */
 function createRateLimiter({ perMinute = 20, perDay = 400 } = {}) {
   const hits = new Map();
@@ -407,7 +380,11 @@ function createRateLimiter({ perMinute = 20, perDay = 400 } = {}) {
     entry.perMinute += 1;
     entry.perDay += 1;
     hits.set(key, entry);
-    if (hits.size > 5000) hits.delete(hits.keys().next().value);
+    // Too many keys: forget the ones from previous days first, so a flood of new keys can't wipe today's counts.
+    if (hits.size > 20000) {
+      for (const [k, v] of hits) if (v.day !== day) hits.delete(k);
+      if (hits.size > 20000) hits.delete(hits.keys().next().value);
+    }
     return true;
   };
 }
@@ -421,31 +398,9 @@ async function identify(req, fetchImpl) {
   const ip = clientIp(req);
   const header = req.headers?.authorization || req.headers?.Authorization || '';
   const token = typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!token) return { ip, uid: null, invalid: false };
-  const uid = await verifyFirebaseToken(token, { fetchImpl });
-  return { ip, uid, invalid: !uid };
-}
-
-/**
- * Keeps only a drawing: the <svg> element, without scripts, event handlers,
- * links, embedded images/HTML or external references. (It's also shown in an
- * <img>, where browsers never run scripts — this is a second safety net.)
- */
-export function cleanSvg(text) {
-  let svg = (String(text).match(/<svg[\s\S]*<\/svg>/i) || [''])[0];
-  if (!svg || svg.length > 60000) return '';
-  svg = svg
-    .replace(/<(script|foreignObject|iframe|object|embed|style)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<\/?(script|foreignObject|image|iframe|object|embed|style|a)\b[^>]*>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s(xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, '')
-    .replace(/url\(\s*['"]?(?!#)[^)]*\)/gi, 'none')
-    .replace(/javascript:/gi, '');
-  if (!/^<svg[^>]*viewBox=/i.test(svg)) svg = svg.replace(/^<svg/i, '<svg viewBox="0 0 640 300"');
-  if (!/xmlns=/.test(svg.slice(0, 300))) svg = svg.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
-  // Labels always readable on the dark card, in the app's grey and font.
-  svg = svg.replace(/^(<svg[^>]*>)/i, '$1<style>text{fill:#a1a1aa !important;font-family:Inter,Segoe UI,Arial,sans-serif !important;font-weight:500}</style>');
-  return svg;
+  if (!token) return { ip, uid: null, verified: false, invalid: false };
+  const user = await verifyFirebaseUser(token, { fetchImpl });
+  return { ip, uid: user?.uid || null, verified: !!user?.verified, invalid: !user };
 }
 
 function readJson(req) {
@@ -505,7 +460,8 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
   // Limits per signed-in student, and much smaller ones for guests (by IP), so
   // nobody can use up the AI quota with a script. (Counted per server instance.)
   const allowStudent = createRateLimiter(limits || { perMinute: 20, perDay: 300 });
-  const allowGuest = createRateLimiter({ perMinute: 6, perDay: 40 });
+  const allowGuest = createRateLimiter({ perMinute: 6, perDay: GUEST_PER_DAY });
+  const studentPerDay = limits?.perDay || 300;
 
   return async function codevantumAi(req, res, next) {
     if (req.method !== 'POST') {
@@ -513,6 +469,21 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
       res.statusCode = 405;
       return res.end();
     }
+
+    const key = getKey();
+    if (!key && !Object.values(getBackupKey()).some(Boolean)) return sendJson(res, 503, { error: 'A IA não está configurada: falta GROQ_API_KEY no ficheiro .env.' });
+
+    // Who is asking, and the limits, before reading the body or doing any work.
+    // Accounts without a verified email (or anonymous) get the guest limits.
+    const who = await identify(req, fetchImpl);
+    if (who.invalid) return sendJson(res, 401, { error: 'A tua sessão expirou. Entra outra vez na tua conta.' });
+    const student = who.uid && who.verified;
+    const allowed = student ? allowStudent('u:' + who.uid) : allowGuest(who.uid ? 'u:' + who.uid : 'ip:' + who.ip) && (!who.uid || allowGuest('ip:' + who.ip));
+    const limitMsg = student ? 'Muitos pedidos seguidos. Espera um pouco e tenta outra vez.' : 'Entra na tua conta para continuares a usar o Mivvi hoje.';
+    if (!allowed) return sendJson(res, 429, { error: limitMsg });
+    // The daily limit shared by all server instances (they each restart often, so their own counts reset).
+    const today = await countToday(student ? 'u:' + who.uid : 'ip:' + who.ip, fetchImpl);
+    if (today != null && today > (student ? studentPerDay : GUEST_PER_DAY)) return sendJson(res, 429, { error: student ? 'Chegaste ao limite de hoje. Volta amanhã!' : limitMsg });
 
     let body;
     try { body = await readJson(req); }
@@ -526,19 +497,12 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
     delete context.__curriculum;
     if (mode === 'plan' && context.subjectId) {
       // The official document (DGE Aprendizagens Essenciais or the professional programme) for this subject and year.
-      context.__curriculum = await getCurriculum({ subject: clean(context.subjectId, 40), year: Number(context.year) || 0, course: clean(context.courseId, 20) || undefined }, fetchImpl).catch(() => null);
+      context.__curriculum = await getCurriculum({ subject: clean(context.subjectId, 40), year: Number(context.year) || 0, course: clean(context.courseId, 20) || undefined, modules: Array.isArray(context.modules) ? context.modules.slice(0, 40).map((m) => ({ n: clean(m?.n, 8), title: clean(m?.title, 120) })).filter((m) => m.n) : undefined }, fetchImpl).catch(() => null);
     }
     const prompt = build(context);
     const messages = prompt.user ? [{ role: 'user', content: prompt.user }] : sanitizeMessages(body.messages);
     if (!messages.length) return sendJson(res, 400, { error: 'A conversa está vazia.' });
 
-    const key = getKey();
-    if (!key && !Object.values(getBackupKey()).some(Boolean)) return sendJson(res, 503, { error: 'A IA não está configurada: falta GROQ_API_KEY no ficheiro .env.' });
-
-    const who = await identify(req, fetchImpl);
-    if (who.invalid) return sendJson(res, 401, { error: 'A tua sessão expirou. Entra outra vez na tua conta.' });
-    const allowed = who.uid ? allowStudent('u:' + who.uid) : allowGuest('ip:' + who.ip);
-    if (!allowed) return sendJson(res, 429, { error: who.uid ? 'Muitos pedidos seguidos. Espera um pouco e tenta outra vez.' : 'Entra na tua conta para continuares a usar o Mivvi hoje.' });
 
     const hasImages = messages.some((m) => m.images && m.images.length);
     const model = hasImages ? CODEVANTUM_MODELS.vision : prompt.model;
@@ -609,15 +573,6 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
       }
       let upstream
       let wait = 0
-      if (prompt.prefer === 'gemini') {
-        // Drawings: Gemini Flash first (it draws more carefully), Flash-Lite if Flash is busy.
-        const order = ['gemini', 'gemini-lite']
-        for (const p of backups.filter((b) => order.includes(b.name)).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name))) {
-          const r = await callProvider(p, { timeoutMs: p.name === 'gemini' ? 10000 : 20000 })
-          console.warn('[codevantum-ai] preferred', p.name, '->', r.status)
-          if (r.ok) { upstream = r; break }
-        }
-      }
       for (let round = 0; round < 3 && !upstream?.ok; round++) {
         // Models on a long pause are skipped, unless every model is paused (then try them anyway).
         const now = chain.filter(usable)
@@ -673,21 +628,6 @@ export function createCodevantumAiHandler({ getKey = () => process.env.GROQ_API_
 
       const data = await upstream.json();
       let reply = data.choices?.[0]?.message?.content || '';
-      if (mode === 'illustration') {
-        reply = cleanSvg(reply);
-        // Second look: the AI checks its own drawing and fixes what looks wrong or "AI-made".
-        const fixer = backups.find((b) => b.name === 'gemini-lite');
-        if (reply && fixer) {
-          const fix = await callProvider(fixer, { timeoutMs: 12000, extra: [
-            { role: 'assistant', content: reply },
-            { role: 'user', content: 'Review this drawing as a strict art director and return a corrected version. Remove any shape that has no clear meaning (random blobs, stray lines, floating bits). Fix anything cut by the edges, wrong proportions, parts that should connect but do not, and accidental overlaps. Make it look deliberate, natural and finished in the Mivvi style. Keep the same idea and keep every part that explains it — if the subject is incomplete or too bare to understand, add the missing parts. Reply ONLY with the SVG code.' },
-          ] });
-          if (fix.ok) {
-            const fixed = cleanSvg((await fix.json().catch(() => ({}))).choices?.[0]?.message?.content || '');
-            if (fixed.length > 300) reply = fixed;
-          }
-        }
-      }
       if (!reply) return sendJson(res, 502, { error: 'A IA devolveu uma resposta vazia.' });
       return sendJson(res, 200, { reply, model });
     } catch (error) {
@@ -714,7 +654,7 @@ export function createTranscribeHandler({ getKey = () => process.env.GROQ_API_KE
     if (!key) return sendJson(res, 503, { error: 'Falta GROQ_API_KEY no ficheiro .env.' });
     // Voice messages are part of the chat, which needs an account.
     const who = await identify(req, fetchImpl);
-    if (!who.uid) return sendJson(res, 401, { error: 'Entra na tua conta para enviar mensagens de voz.' });
+    if (!who.uid || !who.verified) return sendJson(res, 401, { error: 'Entra na tua conta para enviar mensagens de voz.' });
     if (!allow('u:' + who.uid)) return sendJson(res, 429, { error: 'Espera um pouco e tenta outra vez.' });
 
     let audio;

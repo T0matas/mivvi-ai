@@ -25,7 +25,7 @@ function codevantumAi(apiKey: string | undefined): Plugin {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   // Backup AI when Groq's free quota runs out (server-side only).
-  for (const k of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'CEREBRAS_API_KEY']) if (env[k]) process.env[k] = env[k]
+  for (const k of ['GEMINI_API_KEY', 'GEMINI_MODEL', 'CEREBRAS_API_KEY', 'FIREBASE_SERVICE_ACCOUNT']) if (env[k]) process.env[k] = env[k]
   return {
     plugins: [
       react(),
