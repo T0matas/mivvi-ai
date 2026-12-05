@@ -3,6 +3,7 @@ import { cv } from '../theme';
 import { signInWithPopup, signInWithRedirect, getRedirectResult, User } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 
 interface LoginButtonsProps {
   onSuccess: (credentialResponse: { user: User }) => void;
@@ -54,6 +55,8 @@ export default function LoginButtons({ onSuccess, onError }: LoginButtonsProps) 
 
   const pill = { width: '100%', height: 50, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 1.25, border: 0, borderRadius: 999, font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer', transition: 'background-color .15s, transform .15s', '&:active:not(:disabled)': { transform: 'scale(.98)' } }
 
+  const legal = { color: cv.muted, textDecoration: 'underline', textUnderlineOffset: '2px', '&:hover': { color: cv.text } }
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, width: '100%' }}>
       <Box component="button" onClick={signInWithGoogle} disabled={loading} sx={{ ...pill, bgcolor: '#fff', color: '#1f1f1f', '&:hover:not(:disabled)': { bgcolor: '#ececec' }, '&:disabled': { opacity: 0.7, cursor: 'default' } }}>
@@ -69,7 +72,7 @@ export default function LoginButtons({ onSuccess, onError }: LoginButtonsProps) 
       </Box>
       {error && <Typography sx={{ fontSize: 13, color: cv.coral, textAlign: 'center' }}>{error}</Typography>}
       <Typography sx={{ mt: 1.5, fontSize: 12, color: cv.faint, textAlign: 'center', lineHeight: 1.5 }}>
-        Ao continuar, aceitas os Termos de Serviço e a Política de Privacidade do Mivvi.
+        Ao continuar, aceitas os <Box component={Link} to="/termos" sx={legal}>Termos de Serviço</Box> e a <Box component={Link} to="/privacidade" sx={legal}>Política de Privacidade</Box> do Mivvi.
       </Typography>
     </Box>
   );

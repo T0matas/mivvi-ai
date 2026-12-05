@@ -6,9 +6,9 @@ import { LibraryItem, UserProfile } from '../types'
 import { SubjectTile } from './SubjectDoodle'
 import { subjectColor, subjectName } from '../data/ptCurriculum'
 import LessonTheoryView from './LessonTheoryView'
-import Mascot from './Mascot'
 import { soundManager } from '../utils/soundEffects'
 import { cv } from '../theme'
+import { EmptyState } from './ui'
 
 // The Library: one card per finished lesson with the summary of its class
 // ("aula"), filed by subject. Opening a card shows the whole explanation and
@@ -72,17 +72,15 @@ export default function Library({ userProfile }: { userProfile: UserProfile }) {
       )}
 
       {items.length === 0 ? (
-        <Box sx={{ mt: 4, p: { xs: 3, sm: 5 }, borderRadius: '28px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, display: 'grid', justifyItems: 'center', textAlign: 'center', animation: 'lbIn .4s ease .05s both' }}>
-          <Mascot size={78} mood="happy" />
-          <Typography sx={{ fontFamily: cv.display, fontSize: 20, fontWeight: 700, mt: 2 }}>A tua biblioteca está vazia</Typography>
-          <Typography sx={{ color: cv.muted, fontSize: 14.5, mt: 0.75, maxWidth: 380, lineHeight: 1.5 }}>
-            Cada aula que terminares fica aqui guardada, com a explicação e os pontos para recordar. Ótimo para estudar para os testes!
-          </Typography>
-          {userProfile.selectedSubjects[0] && (
-            <Box sx={{ display: 'flex', gap: 0.75, mt: 2.5 }}>
-              {userProfile.selectedSubjects.slice(0, 5).map((s) => <SubjectTile key={s} subject={s} size={34} />)}
-            </Box>
-          )}
+        <Box sx={{ mt: 4 }}>
+          <EmptyState title="A tua biblioteca está vazia"
+            text="Cada aula que terminares fica aqui guardada, com a explicação e os pontos para recordar. Ótimo para estudar para os testes!">
+            {userProfile.selectedSubjects[0] && (
+              <Box sx={{ display: 'flex', gap: 0.75, mt: 2.5 }}>
+                {userProfile.selectedSubjects.slice(0, 5).map((s) => <SubjectTile key={s} subject={s} size={34} />)}
+              </Box>
+            )}
+          </EmptyState>
         </Box>
       ) : (
         <Box sx={{ mt: 2.5, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', gap: 1.25 }}>

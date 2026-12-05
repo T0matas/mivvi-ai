@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Box, Typography, CircularProgress } from '@mui/material'
+import { Box, Typography } from '@mui/material'
 import { DeleteOutlineRounded, RefreshRounded, BlockRounded, CheckRounded, FlagRounded } from '@mui/icons-material'
 import { useNavigate } from 'react-router-dom'
 import { collection, deleteDoc, doc, getCountFromServer, getDoc, getDocs, limit, orderBy, query, setDoc, updateDoc } from 'firebase/firestore'
@@ -10,6 +10,7 @@ import { subjectName } from '../data/ptCurriculum'
 import { Exercise } from '../types'
 import PrepareLessons from './PrepareLessons'
 import { cv } from '../theme'
+import { Loading } from './ui'
 
 // The administrator's panel (/admin): prepare lessons ahead, review reported
 // questions, see how the app is used, moderate the chat and read the errors
@@ -102,7 +103,7 @@ function Reports() {
       await load()
     } finally { setBusy('') }
   }
-  if (!groups) return <CircularProgress size={22} />
+  if (!groups) return <Loading label="A carregar aulas…" />
   if (!groups.length) return <Typography sx={{ color: cv.muted }}>Não há perguntas reportadas. 🎉</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 1.25 }}>
@@ -163,7 +164,7 @@ function Moderation() {
   const ban = async (uid: string, name: string, reason: string) => { await setDoc(doc(db, 'bans', uid), { name, reason, at: Date.now() }); await load() }
   const unban = async (uid: string) => { await deleteDoc(doc(db, 'bans', uid)); await load() }
   const ignore = async (id: string) => { await deleteDoc(doc(db, 'chatReports', id)); await load() }
-  if (!reports) return <CircularProgress size={22} />
+  if (!reports) return <Loading label="A carregar reports…" />
   const banned = new Set(bans.map((b) => b.uid))
   return (
     <Box sx={{ display: 'grid', gap: 1.25 }}>
@@ -205,7 +206,7 @@ function Errors() {
   }
   useEffect(() => { load() }, [])
   const clearAll = async () => { if (!list) return; await Promise.all(list.map((e) => deleteDoc(doc(db, 'errors', e.id)))); await load() }
-  if (!list) return <CircularProgress size={22} />
+  if (!list) return <Loading label="A carregar…" />
   if (!list.length) return <Typography sx={{ color: cv.muted }}>Nenhum erro registado. 🎉</Typography>
   return (
     <Box sx={{ display: 'grid', gap: 1 }}>

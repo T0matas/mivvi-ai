@@ -1,5 +1,6 @@
-import { Box, Typography, Dialog, DialogContent, TextField, DialogActions, Button } from '@mui/material'
-import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded, AdminPanelSettingsRounded, ArrowForward, NotificationsActiveRounded } from '@mui/icons-material'
+import { Box, Typography } from '@mui/material'
+import { EditOutlined, SchoolRounded, PersonAddAlt1Outlined, TuneRounded, QrCode2Rounded, AdminPanelSettingsRounded, NotificationsActiveRounded } from '@mui/icons-material'
+import { Card, SettingsRow, Switch, Pill, ConfirmDialog, TextInput } from './ui'
 import { useNavigate } from 'react-router-dom'
 import { useIsAdmin } from '../services/admin'
 import { remindersAvailable, enableReminders, disableReminders, useRemindersOn } from '../services/reminders'
@@ -59,10 +60,6 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
 
     const lang = userProfile.language || 'pt-BR'
 
-    // Stats Data
-    const stats = [
-        { label: t('lessons', lang), value: userProgress.completedLessons.length, icon: <SchoolRounded />, color: cv.mint },
-    ]
 
     const handleNameEditClick = () => {
         if (userProfile.lastNameChangeDate) {
@@ -106,16 +103,14 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
     const SUBJECTS_SHOWN = 6
     const pt = lang.startsWith('pt')
     const heading = { fontSize: 15, fontWeight: 600 }
-    const card = { bgcolor: cv.paper, borderRadius: '24px', boxShadow: `inset 0 0 0 1px ${cv.border}` }
-    const ghost = { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: 34, px: 1.5, border: 0, borderRadius: 999, bgcolor: 'transparent', boxShadow: `inset 0 0 0 1px ${cv.borderStrong}`, color: cv.text, font: 'inherit', fontSize: 13.5, fontWeight: 500, cursor: 'pointer', transition: 'background-color .15s', '&:hover': { bgcolor: 'rgba(255,255,255,.05)' } }
     const rise = (d: number) => ({ animation: `pfIn .45s cubic-bezier(.22,1,.36,1) ${d}s both`, '@keyframes pfIn': { from: { opacity: 0, transform: 'translateY(10px)' } } })
-    const field = { '& .MuiOutlinedInput-root': { color: cv.text } }
+    const showReminders = !!user && remindersAvailable() && remindersOn !== null
 
     return (
         <Box component="div" sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 3 }, pt: { xs: 2.5, sm: 4 }, pb: 4, boxSizing: 'border-box', textAlign: 'left', color: cv.text }}>
-            {/* Identity: who, which year, level — one quiet card */}
-            <Box sx={{ ...card, p: { xs: 2, sm: 2.5 }, ...rise(0) }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
+            {/* Identity: who, which year and course, lessons done */}
+            <Card sx={rise(0)}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, p: { xs: 2, sm: 2.5 } }}>
                     <Box sx={{ width: 60, height: 60, borderRadius: '18px', bgcolor: cv.surface, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                         <BeardMascot size={46} variant="happy" outfit={userProgress.currentOutfit} />
                     </Box>
@@ -129,69 +124,46 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
                             </Box>
                         </Box>
                         <Typography sx={{ fontSize: 13.5, color: cv.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {[me?.handle && `@${me.handle}`, ptYearLabel(userProfile.schoolYear), courseInfo(userProfile.course)?.short].filter(Boolean).join(' · ')}
+                            {[me?.handle && `@${me.handle}`, ptYearLabel(userProfile.schoolYear), courseInfo(userProfile.course)?.short, `${userProgress.completedLessons.length} ${userProgress.completedLessons.length === 1 ? 'lição' : 'lições'}`].filter(Boolean).join(' · ')}
                         </Typography>
                     </Box>
-                    <Box component="button" onClick={() => { soundManager.playClick(); setYearOpen(true) }} sx={{ ...ghost, flexShrink: 0 }}>
-                        <SchoolRounded sx={{ fontSize: 16 }} />Mudar ano
-                    </Box>
+                    <Pill size="sm" icon={<SchoolRounded />} aria-label="Mudar ano" onClick={() => { soundManager.playClick(); setYearOpen(true) }}>
+                        <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Mudar ano</Box>
+                    </Pill>
                 </Box>
-            </Box>
+            </Card>
 
-            {/* Daily reminders (push notifications) */}
-            {user && remindersAvailable() && remindersOn !== null && (
-                <Box component="button" onClick={toggleReminders}
-                    sx={{ ...card, mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: 2, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer', '&:hover': { bgcolor: '#202020' } }}>
-                    <NotificationsActiveRounded sx={{ fontSize: 22, color: remindersOn ? cv.green : cv.muted }} />
-                    <Box sx={{ flex: 1 }}>
-                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Lembretes</Typography>
-                        <Typography sx={{ fontSize: 13, color: reminderMsg ? cv.coral : cv.muted }}>{reminderMsg || (remindersOn ? 'Ligados: avisamos-te se passares 3 dias sem estudar.' : 'Recebe um aviso se passares 3 dias sem estudar.')}</Typography>
-                    </Box>
-                    <Box sx={{ width: 40, height: 24, borderRadius: 999, bgcolor: remindersOn ? cv.green : cv.surface, position: 'relative', transition: 'background-color .2s', flexShrink: 0 }}>
-                        <Box sx={{ position: 'absolute', top: 3, left: remindersOn ? 19 : 3, width: 18, height: 18, borderRadius: '50%', bgcolor: '#fff', transition: 'left .2s' }} />
-                    </Box>
-                </Box>
+            {/* Settings: reminders and (for the administrator) the admin tools, as one list */}
+            {(showReminders || admin) && (
+                <Card sx={{ mt: 1.5, ...rise(0.08) }}>
+                    {showReminders && (
+                        <SettingsRow first icon={<NotificationsActiveRounded />} title="Lembretes" role="switch" ariaChecked={!!remindersOn} onClick={toggleReminders}
+                            detail={reminderMsg ? <Box component="span" sx={{ color: cv.coral }}>{reminderMsg}</Box> : remindersOn ? 'Ligados: avisamos-te se passares 3 dias sem estudar.' : 'Recebe um aviso se passares 3 dias sem estudar.'}>
+                            <Switch on={!!remindersOn} />
+                        </SettingsRow>
+                    )}
+                    {admin && (
+                        <SettingsRow first={!showReminders} icon={<AdminPanelSettingsRounded />} title="Administração" onClick={() => { soundManager.playClick(); navigate('/admin') }}
+                            detail="Aulas, reports, estatísticas, moderação e erros. Só tu vês isto." />
+                    )}
+                </Card>
             )}
-
-            {/* Admin tools: only for the administrator's account */}
-            {admin && (
-                <Box component="button" onClick={() => { soundManager.playClick(); navigate('/admin') }}
-                    sx={{ ...card, mt: 1.25, width: '100%', display: 'flex', alignItems: 'center', gap: 1.5, p: 2, border: 0, borderRadius: '20px', textAlign: 'left', font: 'inherit', color: cv.text, cursor: 'pointer', '&:hover': { bgcolor: '#202020' } }}>
-                    <AdminPanelSettingsRounded sx={{ fontSize: 22, color: cv.accent }} />
-                    <Box sx={{ flex: 1 }}>
-                        <Typography sx={{ fontSize: 15, fontWeight: 600 }}>Administração</Typography>
-                        <Typography sx={{ fontSize: 13, color: cv.muted }}>Preparar aulas, reports, estatísticas, moderação e erros. Só tu vês isto.</Typography>
-                    </Box>
-                    <ArrowForward sx={{ fontSize: 19, color: cv.muted }} />
-                </Box>
-            )}
-
-            {/* Stats */}
-            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr', gap: 1.25, mt: 1.25 }}>
-                {stats.map((st, i) => (
-                    <Box key={st.label} sx={{ ...card, borderRadius: '20px', p: 2, ...rise(0.05 + i * 0.04) }}>
-                        <Box sx={{ width: 36, height: 36, borderRadius: '11px', bgcolor: st.color, color: '#1d2742', display: 'grid', placeItems: 'center', '& svg': { fontSize: 20 } }}>{st.icon}</Box>
-                        <Typography sx={{ fontFamily: cv.display, fontSize: 26, fontWeight: 700, letterSpacing: '-0.02em', mt: 1.25, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{st.value}</Typography>
-                        <Typography sx={{ fontSize: 13, color: cv.muted, mt: 0.25 }}>{st.label}</Typography>
-                    </Box>
-                ))}
-            </Box>
 
             {/* Subjects */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 4, mb: 1.5, ...rise(0.2) }}>
                 <Typography sx={heading}>As tuas disciplinas <Box component="span" sx={{ color: cv.muted, fontWeight: 500 }}>· {userProfile.selectedSubjects.length}</Box></Typography>
-                <Box component="button" onClick={() => { soundManager.playClick(); setPickerOpen(true) }} sx={ghost}><TuneRounded sx={{ fontSize: 16 }} />{pt ? 'Editar' : 'Edit'}</Box>
+                <Pill size="sm" icon={<TuneRounded />} onClick={() => { soundManager.playClick(); setPickerOpen(true) }}>{pt ? 'Editar' : 'Edit'}</Pill>
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, ...rise(0.24) }}>
                 {(allSubjects ? userProfile.selectedSubjects : userProfile.selectedSubjects.slice(0, SUBJECTS_SHOWN)).map((s) => (
-                    <Box key={s} sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.25, p: '6px 14px 6px 6px', borderRadius: '16px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}` }}>
-                        <SubjectTile subject={s} size={34} />
-                        <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{subjectName(s)}</Typography>
+                    <Box key={s} sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.25, p: 1, pr: 1.75, borderRadius: '16px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}` }}>
+                        <SubjectTile subject={s} size={38} />
+                        <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{subjectName(s)}</Typography>
                     </Box>
                 ))}
                 {userProfile.selectedSubjects.length > SUBJECTS_SHOWN && (
                     <Box component="button" onClick={() => { soundManager.playClick(); setAllSubjects((v) => !v) }}
-                        sx={{ display: 'inline-flex', alignItems: 'center', height: 46, px: 1.75, border: 0, borderRadius: '16px', bgcolor: 'transparent', boxShadow: `inset 0 0 0 1px ${cv.borderStrong}`, color: cv.text, font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', '&:hover': { bgcolor: 'rgba(255,255,255,.04)' } }}>
+                        sx={{ display: 'inline-flex', alignItems: 'center', height: 54, px: 1.75, border: 0, borderRadius: '16px', bgcolor: 'transparent', boxShadow: `inset 0 0 0 1px ${cv.borderStrong}`, color: cv.text, font: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer', '&:hover': { bgcolor: 'rgba(255,255,255,.04)' } }}>
                         {allSubjects ? 'Mostrar menos' : `+${userProfile.selectedSubjects.length - SUBJECTS_SHOWN} mais`}
                     </Box>
                 )}
@@ -200,15 +172,15 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
             {/* Friends */}
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 4, mb: 1.5, ...rise(0.28) }}>
                 <Typography sx={heading}>Amigos{social ? <Box component="span" sx={{ color: cv.muted, fontWeight: 500 }}> · {social.friends.length}</Box> : null}</Typography>
-                {me && <Box component="button" onClick={onAddFriend} sx={ghost}><PersonAddAlt1Outlined sx={{ fontSize: 16 }} />Adicionar<QrCode2Rounded sx={{ fontSize: 16, color: cv.muted }} /></Box>}
+                {me && <Pill size="sm" icon={<PersonAddAlt1Outlined />} onClick={onAddFriend}>Adicionar<QrCode2Rounded sx={{ color: cv.muted }} /></Pill>}
             </Box>
             <Box sx={rise(0.32)}>
                 {me && social ? (
                     <FriendsPanel me={me} friends={social.friends} incoming={social.incoming} outgoing={social.outgoing} onAdd={() => onAddFriend?.()} onMessage={onMessage} />
                 ) : (
-                    <Box sx={{ ...card, p: 2.25 }}>
+                    <Card sx={{ p: 2.25 }}>
                         <SocialSetup user={user} userProfile={userProfile} xp={userProgress.xp} onUpdateProfile={onUpdateProfile} />
-                    </Box>
+                    </Card>
                 )}
             </Box>
 
@@ -223,26 +195,15 @@ export default function Profile({ userProfile, userProgress, onUpdateProfile, me
                 onSave={(subjects, course) => { onUpdateProfile?.({ selectedSubjects: subjects, ...(course && { course }) }); setPickerOpen(false) }} />
 
             {/* Edit name */}
-            <Dialog open={isEditDialogOpen} onClose={() => setIsEditDialogOpen(false)} fullWidth maxWidth="xs" PaperProps={{ sx: { bgcolor: '#1f1f1f', borderRadius: '24px', m: 2 } }}>
-                <DialogContent sx={{ pt: 3 }}>
-                    <Typography sx={{ fontFamily: cv.display, fontSize: 20, fontWeight: 700, mb: 2 }}>{t('profile_name_edit_title', lang)}</Typography>
-                    <TextField autoFocus fullWidth value={editName} placeholder={t('profile_name_placeholder', lang)} onChange={(e) => { setEditName(e.target.value); setNameError('') }} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveName() }} error={!!nameError} helperText={nameError} sx={field} />
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2.5 }}>
-                    <Button variant="text" onClick={() => setIsEditDialogOpen(false)}>{t('cancel', lang)}</Button>
-                    <Button variant="contained" onClick={handleSaveName}>{t('save', lang)}</Button>
-                </DialogActions>
-            </Dialog>
+            <ConfirmDialog open={isEditDialogOpen} mood="happy" outfit={userProgress.currentOutfit} title={t('profile_name_edit_title', lang)}
+                confirmLabel={t('save', lang)} cancelLabel={t('cancel', lang)} onConfirm={handleSaveName} onClose={() => { setIsEditDialogOpen(false); setNameError('') }}>
+                <TextInput autoFocus value={editName} placeholder={t('profile_name_placeholder', lang)} error={nameError} aria-label={t('profile_name_edit_title', lang)}
+                    onChange={(e) => { setEditName(e.target.value); setNameError('') }} onKeyDown={(e) => { if (e.key === 'Enter') handleSaveName() }} />
+            </ConfirmDialog>
 
             {/* Name change limit */}
-            <Dialog open={isRestrictionDialogOpen} onClose={() => setIsRestrictionDialogOpen(false)} fullWidth maxWidth="xs" PaperProps={{ sx: { bgcolor: '#1f1f1f', borderRadius: '24px', m: 2 } }}>
-                <DialogContent sx={{ pt: 3 }}>
-                    <Typography sx={{ color: cv.muted }}>{restrictionMessage}</Typography>
-                </DialogContent>
-                <DialogActions sx={{ px: 3, pb: 2.5 }}>
-                    <Button variant="contained" onClick={() => setIsRestrictionDialogOpen(false)}>{t('profile_understood', lang)}</Button>
-                </DialogActions>
-            </Dialog>
+            <ConfirmDialog open={isRestrictionDialogOpen} single mood="thinking" title="Ainda não podes mudar o nome" message={restrictionMessage}
+                confirmLabel={t('profile_understood', lang)} onConfirm={() => setIsRestrictionDialogOpen(false)} onClose={() => setIsRestrictionDialogOpen(false)} />
 
         </Box>
     )

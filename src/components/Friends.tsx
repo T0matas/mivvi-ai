@@ -8,6 +8,7 @@ import { FriendView } from '../services/useSocial'
 import { yearLabel } from '../data/ptCurriculum'
 import { soundManager } from '../utils/soundEffects'
 import { cv } from '../theme'
+import { EmptyState, Pill } from './ui'
 
 // Friends: everyone has a unique id (their name). You add someone by typing
 // it, by scanning their QR code, or by opening their link; they get a request
@@ -269,10 +270,8 @@ export function FriendsPanel({ friends, incoming, outgoing, onMessage, onAdd, co
           </Box>
         ))}
         {!friends.length && !outgoing.length && (
-          <Box sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <Typography sx={{ flex: 1, color: cv.muted, fontSize: 14 }}>Ainda não tens amigos no Mivvi.</Typography>
-            <Box component="button" onClick={onAdd} sx={{ ...small, bgcolor: '#fff', color: '#0d0d0d' }}><PersonAddAlt1Rounded sx={{ fontSize: 16 }} />Adicionar</Box>
-          </Box>
+          <EmptyState compact card={false} title="Ainda não tens amigos" text="Adiciona amigos pelo nome ou pelo QR code para estudarem e conversarem juntos."
+            action={<Pill variant="primary" size="sm" icon={<PersonAddAlt1Rounded />} onClick={onAdd}>Adicionar amigo</Pill>} />
         )}
       </Box>
     </Box>

@@ -8,10 +8,10 @@ import { CreateGroupDialog, GroupInfoDialog } from './Groups'
 import { FriendView } from '../services/useSocial'
 import { UserProfile } from '../types'
 import { Avatar } from './Friends'
-import Mascot from './Mascot'
 import { soundManager } from '../utils/soundEffects'
 import useIsMobile from '../hooks/useIsMobile'
 import { cv } from '../theme'
+import { EmptyState, Pill } from './ui'
 
 // Messages, built like Slack: groups and direct messages on the left with
 // unread marks and who is online; on the right the conversation. On a phone
@@ -179,12 +179,8 @@ export default function Chat({ me, friends, incomingCount, chats, groups, openWi
                     <IconButton aria-label={`Opções de ${f.name}`} onClick={(e) => { e.stopPropagation(); setContactMenu({ anchor: e.currentTarget, friend: f, archived: false }) }} sx={{ width: 30, height: 30 }}><MoreVertRounded sx={{ fontSize: 19 }} /></IconButton>
                   </Box>))}
                 {!friends.length && (
-                  <Box sx={{ px: 1.5, py: 3, display: 'grid', justifyItems: 'center', textAlign: 'center', gap: 1 }}>
-                    <Mascot size={56} mood="happy" animated={false} />
-                    <Typography sx={{ fontSize: 14, fontWeight: 600, mt: 1 }}>Ainda não tens amigos</Typography>
-                    <Typography sx={{ fontSize: 13, color: cv.muted, maxWidth: 220 }}>Adiciona amigos pelo nome ou pelo QR code para conversarem aqui.</Typography>
-                    <Box component="button" onClick={onAddFriend} sx={{ mt: 1, height: 36, px: 2, border: 0, borderRadius: 999, bgcolor: '#fff', color: '#0d0d0d', font: 'inherit', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Adicionar amigo</Box>
-                  </Box>
+                  <EmptyState compact card={false} title="Ainda não tens amigos" text="Adiciona amigos pelo nome ou pelo QR code para conversarem aqui."
+                    action={<Pill variant="primary" size="sm" icon={<PersonAddAlt1Rounded />} onClick={onAddFriend}>Adicionar amigo</Pill>} />
                 )}
                 {q && !dms.length && !groupList.length && <Typography sx={{ px: 1.5, py: 2, fontSize: 13, color: cv.muted }}>Nada com “{query}”.</Typography>}
               </Box>

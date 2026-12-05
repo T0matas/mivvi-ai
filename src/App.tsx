@@ -16,6 +16,8 @@ const AITutor = lazy(() => import('./components/AITutor'))
 const APITester = lazy(() => import('./components/APITester'))
 const ResetData = lazy(() => import('./components/ResetData'))
 const Exam = lazy(() => import('./components/Exam'))
+const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'))
+const TermsOfService = lazy(() => import('./components/TermsOfService'))
 import { REVIEW_LESSON_ID } from './services/review'
 import { markStudied } from './services/reminders'
 import { setPlanModules } from './services/lessonPlan'
@@ -596,6 +598,10 @@ function App() {
           } />
           <Route path="/add/:handle" element={<AddFriendLink />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/privacidade" element={<PrivacyPolicy />} />
+          <Route path="/privacy" element={<Navigate to="/privacidade" replace />} />
+          <Route path="/termos" element={<TermsOfService />} />
+          <Route path="/terms" element={<Navigate to="/termos" replace />} />
           <Route path="/preparar" element={<Navigate to="/admin" replace />} />
           <Route path="/exam" element={
             <ExamRoute userProfile={userProfile} userProgress={userProgress} onRecord={(subject, last) => setUserProgress((prev) => {

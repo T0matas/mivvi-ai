@@ -1,4 +1,4 @@
-import { Box, Typography } from '@mui/material'
+import { Box } from '@mui/material'
 import { useState, useEffect, useRef } from 'react'
 import { UserProgress, UserProfile, Subject } from '../types'
 import TopBar from './TopBar'
@@ -14,7 +14,7 @@ import Chat from './Chat'
 import { AddFriendDialog } from './Friends'
 import SocialSetup from './SocialSetup'
 import CallProvider from './CallProvider'
-import Mascot from './Mascot'
+import { EmptyState } from './ui'
 import { useAuthUser, useSocial, FriendView } from '../services/useSocial'
 import { PublicProfile } from '../services/social'
 import { soundManager } from '../utils/soundEffects'
@@ -104,7 +104,7 @@ export default function Dashboard({ userProgress, userProfile, onStartLesson, on
 
   return (
     <CallProvider me={me} friends={social.friends}>
-    <Box sx={{ minHeight: '100dvh', bgcolor: cv.bg, pb: '96px' }}>
+    <Box sx={{ minHeight: '100dvh', bgcolor: cv.bg, pb: 'calc(112px + env(safe-area-inset-bottom, 0px))' }}>
       <TopBar
         userProgress={userProgress}
         userProfile={userProfile}
@@ -146,12 +146,12 @@ export default function Dashboard({ userProgress, userProfile, onStartLesson, on
         <Chat me={me} friends={social.friends} incomingCount={social.incoming.length} chats={social.chats} groups={social.groups} openWith={chatWith} profile={userProfile}
           onAddFriend={openAdd} onOpenRequests={() => setActiveTab(TAB.profile)} />
       ) : (
-        <Box sx={{ maxWidth: 440, mx: 'auto', px: 2.5, pt: 6, display: 'grid', justifyItems: 'center', textAlign: 'center', color: cv.text }}>
-          <Mascot size={80} mood="happy" />
-          <Typography sx={{ fontFamily: cv.display, fontSize: 22, fontWeight: 700, mt: 2 }}>Fala com os teus amigos</Typography>
-          <Box sx={{ width: '100%', mt: 3, p: 2.25, borderRadius: '22px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, textAlign: 'left' }}>
-            <SocialSetup user={user} userProfile={userProfile} xp={userProgress.xp} onUpdateProfile={onUpdateProfile} />
-          </Box>
+        <Box sx={{ maxWidth: 440, mx: 'auto', px: 2.5, pt: 6, color: cv.text }}>
+          <EmptyState card={false} title="Fala com os teus amigos" text="Conversa, partilha ficheiros e estuda em grupo com os teus amigos.">
+            <Box sx={{ width: '100%', mt: 3, p: 2.25, borderRadius: '22px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, textAlign: 'left', boxSizing: 'border-box' }}>
+              <SocialSetup user={user} userProfile={userProfile} xp={userProgress.xp} onUpdateProfile={onUpdateProfile} />
+            </Box>
+          </EmptyState>
         </Box>
       ))}
 

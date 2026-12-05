@@ -106,7 +106,7 @@ export default function SubjectHome({ userProfile, userProgress, currentSubject,
 
             {/* Carry on: one simple card with the next lesson */}
             {focus && (
-                <Box key={focus} sx={{ mt: 2.5, p: { xs: 2.25, sm: 3 }, borderRadius: '24px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, ...rise(0.06) }}>
+                <Box key={focus} sx={{ mt: 2.5, p: { xs: 2.25, sm: 3 }, borderRadius: '22px', bgcolor: cv.paper, boxShadow: `inset 0 0 0 1px ${cv.border}`, ...rise(0.06) }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <SubjectTile subject={focus} size={28} />
                         <Typography sx={{ fontSize: 13.5, fontWeight: 600, color, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subjectName(focus)}</Typography>
